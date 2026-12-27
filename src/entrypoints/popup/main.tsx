@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { fallbackFor, observeSettings, type Settings } from '../../library/settings'
+import { fallbackFor, translationSettings, observeSettings, type Settings } from '../../library/settings'
 import { labels as t, language, providerNames, translationLabels as tr } from '../../locales'
-import { providers, needsKey, type TranslationProvider } from '../../translation/model'
+import { translators, needsKey, type TranslationProvider } from '../../translation/model'
 import { LumaLogo } from '../../ui/LumaLogo'
 import { ClearCache, ProviderKey, useKeyStatus } from './ProviderKey'
 import './style.css'
@@ -128,6 +128,7 @@ function TranslatorSelect({
   except?: TranslationProvider
   onChange: (value: TranslationProvider) => void
 }) {
+  const tier = (provider: TranslationProvider) => (needsKey(provider) ? 'api' : 'free')
   return (
     <>
       <label>
@@ -138,20 +139,27 @@ function TranslatorSelect({
           value={value}
           onChange={(e) => onChange(e.target.value as TranslationProvider)}
         >
-          {providers
+          <button type="button">
+            <span>{providerNames[value]}</span>
+            <span className="tier">{tier(value)}</span>
+          </button>
+          {translators
             .filter((p) => p !== except)
             .map((p) => (
-              <option value={p} key={p}>
+              <option value={p} key={p} data-tier={tier(p)}>
                 {providerNames[p]}
               </option>
             ))}
         </select>
       </label>
+      {value === 'chrome' && <small>{tr.chromeHint}</small>}
+      {value === 'mymemory' && <small>{tr.myMemoryHint}</small>}
     </>
   )
 }
 
 function Popup() {
+  const [choosing, setChoosing] = useState(false)
   const [settings, setSettings] = useState<Settings>()
   const { status, setStatus } = useKeyStatus(settings?.translationRevision)
   const [error, setError] = useState(false)
@@ -167,10 +175,12 @@ function Popup() {
   }
 
   if (!settings) return null
-  const { translator, autoFallback } = settings
-  const fallback = fallbackFor(settings)
+  const selection = translationSettings(settings, choosing || status?.configured !== false)
+  const { translator, autoFallback } = selection
+  const fallback = fallbackFor(selection)
   function changeSelection(patch: Partial<Settings>) {
-    save({ translator, autoFallback, fallbackTranslator: fallback, ...patch })
+    setChoosing(true)
+    save({ translator, autoFallback, fallbackTranslator: fallback, myMemoryFallback: false, ...patch })
   }
   return (
     <>
@@ -234,7 +244,10 @@ function Popup() {
             key={'primary-' + translator}
             provider={translator}
             saved={status[translator]}
-            onChange={setStatus}
+            onChange={(next) => {
+              setStatus(next)
+              setChoosing(false)
+            }}
           />
         )}
         {status?.configured && needsKey(translator) && !status[translator] && (

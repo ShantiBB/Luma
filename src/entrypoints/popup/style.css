@@ -137,6 +137,54 @@ select.provider,
 .key-field {
   width: 204px;
 }
+select.provider,
+select.provider::picker(select) {
+  appearance: base-select;
+}
+select.provider::picker(select) {
+  background: #27272d;
+  border: 1px solid #494952;
+  border-radius: 8px;
+  padding: 4px;
+  margin-top: 4px;
+  color: #f4f4f5;
+}
+select.provider button,
+select.provider option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+}
+select.provider button span {
+  color: inherit;
+}
+select.provider option {
+  padding: 7px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+select.provider option::checkmark {
+  display: none;
+}
+select.provider option:checked {
+  background: #403454;
+}
+select.provider option:hover,
+select.provider option:focus-visible {
+  background: #494252;
+  outline: none;
+}
+select.provider option::after {
+  content: attr(data-tier);
+}
+select.provider option::after,
+select.provider .tier {
+  margin-left: auto;
+  color: #b6b6c2;
+  font-size: 12px;
+}
 input[type='number'] {
   width: 78px;
   cursor: text;

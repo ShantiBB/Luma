@@ -76,6 +76,17 @@ try {
   await control('yandex-key').fill(key)
   await control('yandex-key').press('Enter')
   await control('masked-yandex').waitFor()
+  for (const free of ['mymemory', 'chrome']) {
+    await control('translator').selectOption(free)
+    await before.reload()
+    await before.waitForFunction(
+      (name) => document.querySelector('[data-testid="translator"]')?.value === name,
+      free,
+    )
+    assert.equal(await before.locator('.provider-key').count(), 0)
+  }
+  await control('translator').selectOption('yandex')
+  await control('masked-yandex').waitFor()
   await control('edit-yandex').click()
   assert.equal(await control('yandex-key').inputValue(), '')
   await control('yandex-key').fill('   ')
@@ -128,7 +139,13 @@ try {
   await restarted.getByTestId('edit-yandex').click()
   restarted.once('dialog', (dialog) => dialog.accept())
   await restarted.getByTestId('remove-yandex').click()
-  await restarted.getByTestId('yandex-key').waitFor()
+  await restarted.waitForFunction(
+    () => document.querySelector('[data-testid="translator"]').value === 'chrome',
+  )
+  assert.equal(await restarted.locator('.provider-key').count(), 0)
+  console.log(
+    'PASS  browser restart keeps the key active and removing the last key restores Chrome Translator',
+  )
 } finally {
   await context?.close()
   await rm(temp, { recursive: true, force: true, maxRetries: 3 })
