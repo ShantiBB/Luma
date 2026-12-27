@@ -1,3 +1,33 @@
+@import './caption-layout.css';
+
+/* Options has no video. Keep the sample in view while scrolling through the fields. */
+.appearance-preview {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: min(42vh, 360px);
+  margin-bottom: 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  container-type: size;
+  background:
+    radial-gradient(circle at 73% 36%, #fff8df 0 3%, #ffe1c44a 3.2%, transparent 16%),
+    radial-gradient(ellipse at 70% 70%, #ce918b, transparent 56%),
+    linear-gradient(160deg, #1a1b40, #65508a 48%, #bf7a89);
+}
+.appearance-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, #42355d, #161d38);
+  clip-path: polygon(0 41%, 12% 48%, 23% 58%, 28% 56%, 49% 68%, 58% 64%, 65% 66%, 100% 47%, 100% 100%, 0 100%);
+}
+.appearance-preview .luma-caption-frame {
+  --luma-scale-unit: calc(100cqh / 720);
+}
+.appearance-preview + .luma-appearance :is(input, select, button) {
+  scroll-margin-top: min(42vh, 360px);
+}
 .luma-appearance {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

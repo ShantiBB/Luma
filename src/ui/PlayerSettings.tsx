@@ -4,12 +4,13 @@ import { useLabels, useTranslationLabels } from '../locales'
 import { usePanelText } from './sidebar/labels'
 import { assignedShortcut, hotkey, shortcuts, type Shortcut } from './shortcuts'
 import { AppearanceSettings } from './AppearanceSettings'
+import { CaptionLayout, CaptionSample } from './CaptionLayout'
 import { NumberSetting } from './NumberSetting'
 
 type Props = {
   settings: Settings
   save: (patch: Partial<Settings>) => void
-  onPreview: (open: boolean) => void
+  onPreview?: (open: boolean) => void
 }
 
 // Align within the settings area so inline hints can expand without moving the page.
@@ -87,11 +88,20 @@ export function PlayerSettings({ settings, save, onPreview }: Props) {
         name="luma-prefs"
         data-appearance=""
         onToggle={(e) => {
-          onPreview(e.currentTarget.open)
+          onPreview?.(e.currentTarget.open)
           revealSection(e.currentTarget)
         }}
       >
         <summary>{p.appearance}</summary>
+        {!onPreview && (
+          <div className="appearance-preview">
+            <CaptionLayout settings={settings}>
+              <div className="luma-row">
+                <CaptionSample translation />
+              </div>
+            </CaptionLayout>
+          </div>
+        )}
         <AppearanceSettings settings={settings} save={save} />
       </details>
       <details

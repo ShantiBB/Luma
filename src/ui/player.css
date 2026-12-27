@@ -7,21 +7,6 @@
 @import './notifications.css';
 @source "./Player.tsx";
 
-/* WXT registers these faces for the lifetime of the shadow UI. */
-@font-face {
-  font-family: 'Luma Roboto';
-  src: url('@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2?inline') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Luma Roboto';
-  src: url('@fontsource-variable/roboto/files/roboto-cyrillic-wght-normal.woff2?inline') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
 :host {
   position: absolute !important;
   inset: 0 !important;
@@ -31,23 +16,6 @@
 }
 body {
   margin: 0;
-}
-.luma-caption-frame {
-  color-scheme: dark;
-  position: absolute;
-  inset-inline: 0 var(--luma-panel-width, 0px);
-  bottom: var(--luma-video-bottom, 0);
-  height: var(--luma-video-height, 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  pointer-events: none;
-}
-/* Shrink the offset before allowing a tall caption to pass the top of the video. */
-.luma-caption-frame::after {
-  content: '';
-  flex: 0 1 max(var(--luma-bottom, 10%), var(--luma-controls-clearance, 0px) - var(--luma-video-bottom, 0px));
 }
 .luma-caption-stack {
   --luma-accent: #8b5cf6;
@@ -62,40 +30,6 @@ body {
   --luma-star-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-star-size)) / 2);
   --luma-translate-edge: calc((var(--luma-toggle) - var(--luma-translate-size)) / 2);
   --luma-gutter: calc(var(--luma-action) + var(--luma-toggle));
-  position: relative;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: max-content;
-  max-width: 100%;
-  font: var(--luma-weight) var(--luma-size) / 1.25 var(--luma-font);
-  letter-spacing: 0.02em;
-  text-align: center;
-}
-.luma-caption-stack[data-background='block']::before {
-  content: '';
-  position: absolute;
-  inset: 0 var(--luma-gutter);
-  background: var(--luma-surface);
-  border-radius: var(--luma-radius);
-}
-.luma-row {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  isolation: isolate;
-  padding: calc(var(--luma-gap) / 2) var(--luma-gutter);
-  color: var(--luma-color);
-  pointer-events: none;
-  box-sizing: border-box;
-}
-.luma-row:first-child {
-  padding-top: var(--luma-pad-y);
-}
-.luma-row:last-child {
-  padding-bottom: var(--luma-pad-y);
 }
 /* Keep one continuous hover area between the outer icons, without catching
    the pointer in the empty gutters or clipping keyboard focus outlines. */
@@ -111,13 +45,6 @@ body {
 }
 .luma-row:not(:has([data-translate]))::before {
   right: var(--luma-star-edge);
-}
-.luma-lines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--luma-gap);
-  min-width: 0;
-  pointer-events: auto;
 }
 .luma-caption-stack:has(.luma-handles) {
   margin-top: 10px;
@@ -181,28 +108,6 @@ body {
   height: 100%;
   pointer-events: none;
   filter: drop-shadow(0 1px 2px #000b);
-}
-[data-current],
-[data-translation] {
-  /* Stabilize text rendering without rounding the entire row's hit area. */
-  will-change: transform;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  text-shadow: var(--luma-shadow);
-  /* Include the same gap in wrapped lines, removing the half-gaps at the outer edges. */
-  line-height: calc(1.25em + var(--luma-pad-y) * 2 + var(--luma-gap));
-  margin-block: calc(var(--luma-gap) / -2);
-}
-[data-current] > span,
-[data-translation] > * {
-  padding: var(--luma-pad-y) var(--luma-pad-x);
-  border-radius: var(--luma-radius);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-[data-background='line'] [data-current] > span,
-[data-background='line'] [data-translation] > * {
-  background: var(--luma-surface);
 }
 .luma-row > button,
 [data-translate] {
@@ -302,26 +207,13 @@ body {
 [data-status='known'] {
   --luma-mark: light-dark(#00744e, #92ffce);
 }
-.luma-lines [data-status='learn'] {
-  --luma-mark: var(--luma-learn);
-}
-.luma-lines [data-status='known'] {
-  --luma-mark: var(--luma-known);
-}
-.luma-word[data-status],
-.luma-lines [data-status] {
+.luma-word[data-status] {
   color: var(--luma-mark);
 }
 @media (prefers-reduced-motion: reduce) {
   .luma-row button {
     transition: none;
   }
-}
-[data-translation] {
-  --luma-pad-y: var(--luma-translation-pad-y);
-  color: var(--luma-translation-color);
-  font-weight: var(--luma-translation-weight);
-  font-size: var(--luma-translation-size, 0.75em);
 }
 .luma-loading {
   opacity: 0.7;
