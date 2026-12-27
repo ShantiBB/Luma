@@ -28,6 +28,13 @@ interface Keys {
 }
 
 type Cooldown = { error: Failure; until: number }
+function cacheId(input: Input, provider: Source, text: string) {
+  const pair = direction(input.language)!
+  // Older dictionary entries may contain inflection notes or broken markup.
+  const source = provider === 'freeDictionary' ? provider + ':v2' : provider
+  return JSON.stringify([source, pair.source, pair.target, input.kind, text])
+}
+
 const noPage: LocalTranslate = async () => ({ error: 'no-page' })
 export function createTranslator(
   library: ReturnType<typeof createLibrary>,
@@ -57,6 +64,17 @@ export function createTranslator(
     await state?.remove('luma.retry.' + provider)
   }
 
+  async function cooldown(provider: Source) {
+    const key = 'luma.retry.' + provider
+    return cooldowns.get(provider) ?? ((await state?.get(key))?.[key] as Cooldown | undefined)
+  }
+
+  async function resolveSettings(settings: Settings) {
+    return needsKey(settings.translator)
+      ? translationSettings(settings, (await vault.status()).configured)
+      : settings
+  }
+
   function lookup(
     input: Input,
     provider: Source,
@@ -68,9 +86,7 @@ export function createTranslator(
     const dictionary = !translators.some((value) => value === provider)
     const text = dictionary ? token(input.text) : input.text.trim()
     if (!text) return Promise.resolve({ error: 'unsupported' })
-    // Older entries may contain inflection notes or broken markup. Keep the paid translation cache.
-    const cacheSource = provider === 'freeDictionary' ? provider + ':v2' : provider
-    const id = JSON.stringify([cacheSource, pair.source, pair.target, input.kind, text])
+    const id = cacheId(input, provider, text)
     const ongoing = flights.get(id)
     if (ongoing) return ongoing
     async function remote(
@@ -82,9 +98,7 @@ export function createTranslator(
         key = (await vault.get(provider)) ?? ''
         if (!key) return { error: 'missing-key' }
       }
-      const stateKey = 'luma.retry.' + provider
-      const until =
-        cooldowns.get(provider) ?? ((await state?.get(stateKey))?.[stateKey] as Cooldown | undefined)
+      const until = await cooldown(provider)
       if (until && until.until > Date.now()) return { error: until.error }
       if (signal.aborted) return { error: 'disabled' }
       if (misses.has(id)) return { error: 'no-entry' }
@@ -109,7 +123,7 @@ export function createTranslator(
         if (wait) {
           const entry = { error: result.error, until: Date.now() + wait }
           cooldowns.set(provider, entry)
-          await state?.set({ [stateKey]: entry })
+          await state?.set({ ['luma.retry.' + provider]: entry })
         }
         return { error: result.error }
       }
@@ -156,6 +170,18 @@ export function createTranslator(
   }
 
   return {
+    async cachedLine(input: Input, settings: Settings): Promise<Result | undefined> {
+      if (!settings.enabled || !isInput(input) || input.kind !== 'line' || !direction(input.language)) return
+      const options = await resolveSettings(settings)
+      const provider = options.translator
+      const text = await library.cached(cacheId(input, provider, input.text.trim()))
+      if (text) return { text, provider, cached: true }
+      if (!options.autoFallback) return
+      if (!offline() && ((await cooldown(provider))?.until ?? 0) <= Date.now()) return
+      const backup = fallbackFor(options)
+      const cached = await library.cached(cacheId(input, backup, input.text.trim()))
+      if (cached) return { text: cached, provider: backup, cached: true }
+    },
     online() {
       unreachableUntil = 0
     },
@@ -210,9 +236,7 @@ export function createTranslator(
           }
         }
         if (!translators.includes(settings.translator)) return { error: 'unsupported' }
-        const options = needsKey(settings.translator)
-          ? translationSettings(settings, (await vault.status()).configured)
-          : settings
+        const options = await resolveSettings(settings)
         if (signal.aborted) return { error: 'disabled' }
         // After a dictionary miss, skip the line fallback and never send words to MyMemory.
         if (input.kind === 'word') {

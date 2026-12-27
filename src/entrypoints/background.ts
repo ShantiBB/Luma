@@ -310,6 +310,7 @@ export default defineBackground(() => {
       settings()
         .then((options) => {
           if (!options[site]) return { error: 'disabled' as const }
+          if (message.cacheOnly === true) return translator.cachedLine(input, options)
           return translator.translate(
             input,
             more ? { ...options, wordTranslator: 'freeDictionary' } : options,

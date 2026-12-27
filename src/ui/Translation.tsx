@@ -58,6 +58,8 @@ const en: typeof ru = {
 }
 const useCopy = () => (useUiLanguage() === 'ru' ? ru : en)
 
+export type PanelLookup = 'hidden' | 'scrolling' | 'ready'
+
 export function useLookup(
   kind: Input['kind'],
   text: string | undefined,
@@ -65,29 +67,32 @@ export function useLookup(
   settings: Settings,
   {
     more = false,
-    enabled = true,
+    panel,
     lines,
-  }: { more?: boolean; enabled?: boolean; lines?: Session['lines'] } = {},
+  }: { more?: boolean; panel?: PanelLookup; lines?: Session['lines'] } = {},
 ) {
   const [last, setLast] = useState<{ id: string; result: Result }>()
   const id = text && lookupId({ kind, text, language }, settings, more)
   const ready = id ? lines?.peek(id) : undefined
   useEffect(() => {
-    if (!enabled) return
+    if (panel === 'hidden') return
     if (!text || !id) {
       setLast(undefined)
       return
     }
-    let current = true
+    const request = new AbortController()
     const input: Input = { kind, text, language }
-    const request = lines ? lines.load(input, id) : requestLookup(input, more)
-    void request.then((result) => {
-      if (current) setLast({ id, result })
-    })
-    return () => {
-      current = false
+    function lookup() {
+      if (!lines) return requestLookup(input, more)
+      if (panel === 'scrolling') return lines.read(input, id!)
+      if (panel === 'ready') return lines.loadPanel(input, id!, request.signal)
+      return lines.load(input, id!)
     }
-  }, [id, kind, text, language, more, enabled, lines])
+    void lookup().then((result) => {
+      if (result && !request.signal.aborted) setLast({ id, result })
+    })
+    return () => request.abort()
+  }, [id, kind, text, language, more, panel, lines])
   return ready ?? (last && last.id === id ? last.result : undefined)
 }
 

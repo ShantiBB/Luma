@@ -99,6 +99,21 @@ it('does not send more text to a network provider after a transport failure', as
   library.close()
 })
 
+it('can read the persistent line cache while scrolling without starting a translation', async () => {
+  const { engine, http, library } = setup()
+  const local = vi.fn(async () => ({ text: 'Chrome' }))
+  const options = { ...defaults, translator: 'chrome' as const }
+  expect(await engine.cachedLine(line, options)).toBeUndefined()
+  expect(await engine.cachedLine(line, defaults)).toBeUndefined()
+  await engine.translate(line, options, local)
+  expect(await engine.cachedLine(line, options)).toEqual({ provider: 'chrome', text: 'Chrome', cached: true })
+  expect(await engine.cachedLine(line, defaults)).toBeUndefined()
+  expect(await engine.cachedLine(line, { ...options, enabled: false })).toBeUndefined()
+  expect(local).toHaveBeenCalledOnce()
+  expect(http).not.toHaveBeenCalled()
+  library.close()
+})
+
 it('allows local translation as primary or fallback with saved API keys', async () => {
   const { engine, http, library } = setup()
   const local = vi.fn(async () => ({ text: 'Local' }))

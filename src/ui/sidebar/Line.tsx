@@ -5,7 +5,7 @@ import type { Cue } from '../../subtitles/timeline'
 import { updateExample, type SavedWord } from '../../library/marks'
 import { useLabels } from '../../locales'
 import { lemma, splitWords } from '../../vocabulary/words'
-import { useLookup, type Selection } from '../Translation'
+import { useLookup, type PanelLookup, type Selection } from '../Translation'
 import { Icon } from './Icon'
 import { usePanelText } from './labels'
 
@@ -44,19 +44,20 @@ export function observeVisible(root: HTMLElement) {
     { root, rootMargin: '600px 0px' },
   )
   const visible = new Set<Element>()
-  const watchers = new Map<Element, (ready: boolean) => void>()
+  const watchers = new Map<Element, (state: PanelLookup) => void>()
   let timer: number | undefined
   function schedule() {
     clearTimeout(timer)
+    for (const element of visible) watchers.get(element)?.('scrolling')
     timer = window.setTimeout(() => {
-      for (const element of visible) watchers.get(element)?.(true)
+      for (const element of visible) watchers.get(element)?.('ready')
     }, 500)
   }
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting && entry.intersectionRatio > 0) visible.add(entry.target)
-        else if (visible.delete(entry.target)) watchers.get(entry.target)?.(false)
+        else if (visible.delete(entry.target)) watchers.get(entry.target)?.('hidden')
       }
       schedule()
     },
@@ -72,7 +73,7 @@ export function observeVisible(root: HTMLElement) {
         pending.delete(el)
       }
     },
-    watch(el: HTMLElement, show: (ready: boolean) => void) {
+    watch(el: HTMLElement, show: (state: PanelLookup) => void) {
       observer.observe(el)
       watchers.set(el, show)
       return () => {
@@ -98,11 +99,11 @@ function LineTranslation({ cue, exampleFor }: { cue: Cue; exampleFor?: string })
   const settings = useStore(session.store, (state) => state.settings)
   const ref = useRef<HTMLDivElement>(null)
   const visibility = useContext(Visibility)
-  const [ready, setReady] = useState(false)
+  const [panel, setPanel] = useState<PanelLookup>('hidden')
   useEffect(() => {
-    if (ref.current) return visibility?.watch(ref.current.parentElement!, setReady)
+    if (ref.current) return visibility?.watch(ref.current.parentElement!, setPanel)
   }, [visibility])
-  const result = useLookup('line', cue.text, language, settings, { enabled: ready, lines: session.lines })
+  const result = useLookup('line', cue.text, language, settings, { panel, lines: session.lines })
   const text = result && 'text' in result ? result.text : undefined
   useEffect(() => {
     if (text && exampleFor && chrome.runtime?.id) {

@@ -147,6 +147,29 @@ try {
   assert.deepEqual(errors, [])
   console.log('PASS  an in-flight reply cannot restart lookahead after dual subtitles are disabled')
 
+  // Reload to discard the player's recent lines but preserve the worker's cache.
+  await worker.evaluate(() => chrome.storage.local.set({ panelOpen: true }))
+  await page.reload()
+  await seek(2)
+  const scroll = host.locator('.panel-scroll')
+  await scroll.waitFor()
+  await dual(true)
+  await translation.filter({ hasText: 'ru-' + cues[2].text }).waitFor()
+  await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    window.keepScrolling = setInterval(() => el.dispatchEvent(new Event('scroll')), 100)
+  })
+  await scroll.getByText('ru-' + cues[21].text, { exact: true }).waitFor()
+  await page.waitForTimeout(600)
+  await expectFetches()
+  await page.evaluate(() => clearInterval(window.keepScrolling))
+  await scroll.getByText('ru-' + cues[22].text, { exact: true }).waitFor()
+  assert.equal(await worker.evaluate((text) => self.lines.filter((s) => s === text).length, cues[22].text), 1)
+  await dual(false)
+  await worker.evaluate(() => chrome.storage.local.set({ panelOpen: false }))
+  await scroll.waitFor({ state: 'detached' })
+  console.log('PASS  cached panel rows appear while scrolling and new requests wait for scrolling to stop')
+
   await worker.evaluate(() => {
     self.requests = []
     chrome.runtime.onMessage.addListener((message) => {
