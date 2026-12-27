@@ -13,6 +13,7 @@ export type Failure =
   | 'rate'
   | 'offline'
   | 'temporary'
+  | 'too-long'
   | 'unsupported'
   | 'storage'
   | 'disabled'
