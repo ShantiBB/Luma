@@ -44,6 +44,11 @@ try {
       })
     }
     if (url.searchParams.get('lang') === 'de') return route.fulfill({ status: 200, body: '' })
+    if (url.searchParams.get('lang') === 'fr') {
+      return route.fulfill({
+        json: { events: [{ tStartMs: 200, dDurationMs: 3200, segs: [{ utf8: 'Bonjour.' }] }] },
+      })
+    }
     if (url.searchParams.get('lang') === 'ru') {
       return route.fulfill({
         json: { events: [{ tStartMs: 500, dDurationMs: 3000, segs: [{ utf8: 'Другая дорожка.' }] }] },
@@ -278,6 +283,18 @@ try {
   await page.keyboard.press('Escape')
   await panel.locator('[data-panel-close]').click()
   console.log('PASS  words from English favorites keep their language on a Russian track')
+  await switchLanguage('fr')
+  await cue.filter({ hasText: 'Bonjour.' }).waitFor()
+  await cue.hover()
+  await star.click()
+  await page.locator('luma-player [data-star][aria-pressed=true]').waitFor()
+  await page.locator('luma-player [data-panel-open]').click()
+  await panel.locator('[data-tab="saved"]').click()
+  const french = panel.locator('.panel-line').filter({ hasText: 'Bonjour.' })
+  await french.getByText('Translation unavailable').waitFor()
+  assert.equal(await french.locator('[data-retry-phrase]').count(), 0)
+  await panel.locator('[data-panel-close]').click()
+  console.log('PASS  unsupported tracks keep the saved phrase without a permanent translation spinner')
   await page.evaluate(() => {
     track.languageCode = 'en'
   })

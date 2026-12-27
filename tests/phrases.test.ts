@@ -16,6 +16,14 @@ describe('Saved phrases', () => {
 
   afterEach(() => library.close())
 
+  it('keeps the original of an unsupported track without a job that can never finish', async () => {
+    const saved = await library.toggle(video, 'de', cue)
+    expect(saved).toMatchObject([{ ...cue, language: 'de', translation: null, cancelled: true }])
+    expect(await library.retryPhrase(video, cue.startMs, cue.endMs)).toBe(false)
+    expect(await library.pending()).toEqual([])
+    expect(await library.stats()).toMatchObject({ phrases: 1, queue: 0 })
+  })
+
   it('saves an untranslated phrase and restores the local translation job after reopening', async () => {
     const saved = await library.toggle(video, 'en', cue)
     expect(saved).toEqual([

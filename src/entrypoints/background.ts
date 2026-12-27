@@ -99,7 +99,9 @@ export default defineBackground(() => {
     return ['temporary', 'offline', 'rate', 'quota', 'storage'].includes(error)
   }
   const runPhrases = worker('phrases', async () => {
-    const jobs = (await library.pending()).filter((job) => direction(job.language))
+    // Older profiles may have jobs for unsupported tracks. Retire those via
+    // the same terminal error path as any other untranslatable phrase.
+    const jobs = await library.pending()
     if (!jobs.length) return false
     await scheduleRetry()
     for (const job of jobs) {

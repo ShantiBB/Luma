@@ -1,4 +1,5 @@
 import { Dexie } from 'dexie'
+import { direction } from '../translation/model'
 import { backupManagement } from './backup'
 import type { Cue } from '../subtitles/timeline'
 import {
@@ -92,8 +93,9 @@ export function createLibrary(name = 'luma') {
       } else {
         const source = { videoId, language, startMs, endMs, text }
         const now = Date.now()
-        await phrases.add({ ...source, translation: null, updatedAt: now })
-        await queue.add(phraseJob(source, now))
+        const supported = direction(language)
+        await phrases.add({ ...source, translation: null, updatedAt: now, ...(!supported && { cancelled: true }) })
+        if (supported) await queue.add(phraseJob(source, now))
       }
       return list(videoId)
     })
@@ -156,7 +158,7 @@ export function createLibrary(name = 'luma') {
     const key: PhraseKey = [videoId, startMs, endMs]
     return db.transaction('rw', phrases, queue, async () => {
       const phrase = await phrases.get(key)
-      if (!phrase?.cancelled || phrase.translation !== null) return false
+      if (!phrase?.cancelled || phrase.translation !== null || !direction(phrase.language)) return false
       const updatedAt = nextUpdate(phrase)
       await phrases.update(key, { cancelled: undefined, updatedAt })
       await queue.add(phraseJob(phrase, updatedAt))

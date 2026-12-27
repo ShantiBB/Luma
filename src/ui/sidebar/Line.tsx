@@ -5,6 +5,7 @@ import { requestPhrases } from '../../library/requests'
 import type { Cue } from '../../subtitles/timeline'
 import { updateExample, type SavedWord } from '../../library/marks'
 import { useLabels } from '../../locales'
+import { direction } from '../../translation/model'
 import { lemma, splitWords } from '../../vocabulary/words'
 import { useLookup, type PanelLookup, type Selection } from '../Translation'
 import { Icon } from './Icon'
@@ -199,6 +200,8 @@ export const Line = memo(function Line({
         })}
         {translation ? (
           <div className="panel-translation">{translation}</div>
+        ) : translation === null && !direction(language ?? panel.language) ? (
+          <div className="panel-translation">{p.noTranslation}</div>
         ) : translation === null ? (
           <div className="panel-translation">
             {!cancelled && p.pending}
