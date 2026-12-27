@@ -1,4 +1,5 @@
 @import 'tailwindcss/utilities.css' source(none);
+@import './appearance-settings.css';
 @source "./Player.tsx";
 
 /* WXT registers these faces for the lifetime of the shadow UI. */
@@ -26,9 +27,25 @@
 body {
   margin: 0;
 }
+.luma-caption-frame {
+  position: absolute;
+  inset-inline: 0 var(--luma-panel-width, 0px);
+  bottom: var(--luma-video-bottom, 0);
+  height: var(--luma-video-height, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+/* Shrink the offset before allowing a tall caption to pass the top of the video. */
+.luma-caption-frame::after {
+  content: '';
+  flex: 0 1 var(--luma-bottom, 10%);
+}
 .luma-row {
   --luma-accent: #8b5cf6;
-  --luma-surface: rgb(20 20 20 / 50%);
+  --luma-surface: rgb(20 20 20 / var(--luma-opacity, 50%));
   /* The layout reserves symmetric gutters so that the text stays centered. */
   --luma-control-size: calc(1em * 2 / 3);
   --luma-action: max(30px, 2.375 * var(--luma-control-size));
@@ -39,10 +56,11 @@ body {
   --luma-replay-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-replay-size)) / 2);
   --luma-star-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-star-size)) / 2);
   --luma-translate-edge: calc((var(--luma-toggle) - var(--luma-translate-size)) / 2);
-  position: absolute;
-  inset-inline: 0;
-  margin-inline: auto;
-  bottom: var(--luma-bottom, 10%);
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   isolation: isolate;
   width: max-content;
   max-width: 100%;
@@ -75,6 +93,70 @@ body {
 .luma-lines {
   min-width: 0;
   pointer-events: auto;
+}
+.luma-row:has(.luma-handles) {
+  pointer-events: auto;
+  margin-top: 10px;
+}
+.luma-handles {
+  position: absolute;
+  inset: -2px 6px;
+  border: 1px solid #b89affbb;
+  border-radius: 9px;
+  opacity: 0;
+  pointer-events: none;
+}
+.luma-row:is(:hover, [data-dragging]) .luma-handles {
+  opacity: 1;
+}
+.luma-handles > div {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  pointer-events: auto;
+  color: #cdb9ff;
+}
+.luma-handles > div:hover {
+  color: white;
+}
+[data-subtitle-move]::before {
+  content: '';
+  width: 50px;
+  height: 5px;
+  border-radius: 9px;
+  background: currentColor;
+  box-shadow:
+    0 0 0 2px #372456,
+    0 1px 5px #000b;
+}
+[data-subtitle-move] {
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 18px;
+  cursor: ns-resize;
+}
+[data-subtitle-resize] {
+  top: -0.5px;
+  right: -0.5px;
+  transform: translate(25%, -25%);
+  /* Keep the grip clear of the translation button on small, single-line captions. */
+  height: clamp(14px, 50% - var(--luma-translate-size) / 2 + 3px, 28px);
+  aspect-ratio: 1;
+  cursor: nesw-resize;
+}
+[data-subtitle-resize] svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000b);
+}
+.luma-lines[data-preview] [data-current] {
+  color: white;
 }
 [data-current],
 [data-translation] {
@@ -219,7 +301,7 @@ body {
 [data-translation] {
   color: #e0e0e4;
   font-weight: 600;
-  font-size: 0.75em;
+  font-size: var(--luma-translation-size, 0.75em);
   margin-top: 0.12em;
 }
 .luma-loading {

@@ -1,0 +1,58 @@
+.luma-appearance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 4px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.luma-appearance label {
+  min-height: 22px;
+  cursor: pointer;
+}
+.luma-appearance small {
+  margin-top: -6px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b0afbd;
+}
+.appearance-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ffffff12;
+}
+.luma-appearance .appearance-sizes label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.luma-appearance label.appearance-percent {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+}
+.appearance-percent span {
+  color: #bca3ff;
+  font-weight: 550;
+}
+.appearance-percent input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 18px;
+  accent-color: #996fff;
+}
+.luma-appearance button[data-reset-appearance] {
+  justify-content: center;
+  padding: 6px;
+  border-radius: 7px;
+  color: #d3c4ff;
+  background: #8b5cf61a;
+  font-size: 13px;
+}
+.luma-appearance button[data-reset-appearance]:hover {
+  color: #fff;
+  background: #8b5cf633;
+}

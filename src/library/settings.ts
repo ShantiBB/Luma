@@ -8,6 +8,15 @@ export const defaultShortcuts = {
   panelHotkey: 'Alt+L',
 }
 
+export const appearanceDefaults = {
+  subtitleSize: 32,
+  translationSize: 24,
+  subtitleAutoScale: true,
+  subtitleLocked: true,
+  subtitleBottom: 10,
+  subtitleOpacity: 50,
+}
+
 export const defaults = {
   enabled: true,
   uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
@@ -16,6 +25,7 @@ export const defaults = {
   panelWidth: 360,
   showPhraseButtons: true,
   ...defaultShortcuts,
+  ...appearanceDefaults,
   pause: 'end' as 'now' | 'off' | 'end',
   pauseAfterReplay: true,
   resumeMs: 300,

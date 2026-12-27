@@ -39,19 +39,21 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0
     const height = aspect ? Math.min(rect.height, rect.width / aspect) : rect.height
     const padding = (rect.height - height) / 2 + player.getBoundingClientRect().bottom - rect.bottom
-    ui.shadowHost.style.setProperty('--luma-size', Math.max(14, (height * 32) / 720) + 'px')
-    ui.shadowHost.style.setProperty('--luma-bottom', Math.max(0, padding + height * 0.1) + 'px')
+    ui.shadowHost.style.setProperty('--luma-scale-unit', Math.max(14 / 32, height / 720) + 'px')
+    ui.shadowHost.style.setProperty('--luma-video-height', height + 'px')
+    ui.shadowHost.style.setProperty('--luma-video-bottom', Math.max(0, padding) + 'px')
   }
   const observer = new ResizeObserver(resize)
   observer.observe(video)
   observer.observe(player)
   resize()
   video.addEventListener('loadedmetadata', resize, { signal })
+  video.addEventListener('resize', resize, { signal })
   document.addEventListener('fullscreenchange', resize, { signal })
   const layers = new MutationObserver(() => {
     // Some players replace the contents of their container on a quality change.
     if (player.isConnected && !ui.shadowHost.isConnected) player.append(ui.shadowHost)
-    setCaptions(!!ui.shadow.querySelector('[data-current]'))
+    setCaptions(!!ui.shadow.querySelector('.luma-lines:not([data-preview]) [data-current]'))
   })
   layers.observe(player, { childList: true, subtree: true })
   signal.addEventListener(

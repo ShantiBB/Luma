@@ -10,6 +10,7 @@ import { createLineBuffer } from '../translation/lookup'
 type ErrorCode = 'unavailable' | 'playbackFailed'
 
 type View = {
+  preview: boolean
   active: readonly Cue[]
   panelCue: Cue | undefined
   canPrevious: boolean
@@ -38,6 +39,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   const timeline = new Timeline()
   const extra = new Timeline()
   const store = createStore<View>(() => ({
+    preview: false,
     active: [],
     panelCue: undefined,
     canPrevious: false,
