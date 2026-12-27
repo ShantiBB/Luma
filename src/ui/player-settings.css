@@ -1,0 +1,135 @@
+.luma-settings-group {
+  display: grid;
+  gap: 8px;
+}
+.luma-settings-group h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.luma-settings-group label {
+  min-height: 23px;
+  cursor: pointer;
+}
+.luma-settings-group .setting-number {
+  flex: 0 0 98px;
+}
+.setting-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border-radius: 7px;
+  border: 1px solid #ffffff1a;
+  background: #27272d;
+  color: #b0afbd;
+  font-size: 13px;
+}
+.setting-number:focus-within {
+  border-color: #b699ff;
+}
+.panel-settings .setting-number input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding: 0 0 0 10px;
+  color: #f4f4f5;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: text;
+}
+.luma-prefs {
+  border-top: 1px solid #ffffff12;
+  font-size: 13px;
+  min-width: 0;
+  color: #e4e3ec;
+}
+.luma-prefs summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 36px;
+  list-style: none;
+  user-select: none;
+  font-weight: 550;
+}
+.luma-prefs summary::after {
+  content: '';
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  margin: -3px 6px 0;
+  color: #b6b5c3;
+}
+.luma-prefs[open] summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+.luma-prefs[open] summary,
+.luma-prefs summary:hover {
+  color: #ba9eff;
+}
+.luma-prefs summary:focus-visible {
+  outline: 2px solid #ad8bff;
+  outline-offset: -2px;
+}
+.panel-settings .luma-prefs + .luma-prefs {
+  margin-top: -12px;
+}
+.luma-phrase-buttons {
+  border-top: 1px solid #ffffff12;
+  min-height: 36px;
+}
+.panel-settings .luma-phrase-buttons {
+  margin-top: -12px;
+}
+.luma-shortcuts {
+  display: grid;
+  gap: 6px;
+  padding: 3px 0 10px;
+}
+.luma-prefs .luma-shortcuts input[data-hotkey] {
+  box-sizing: border-box;
+  width: 112px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  border: 1px solid #ffffff20;
+  background: #28282f;
+  color: #f2f1f8;
+  text-align: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+.luma-prefs .luma-shortcuts input[data-hotkey]:focus {
+  outline: 2px solid #ad8bff;
+  outline-offset: -2px;
+  background: #302544;
+}
+.luma-shortcuts small {
+  color: #b9b8c5;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.luma-shortcuts small[role='alert'] {
+  color: #ffadad;
+}
+.luma-shortcuts button[data-reset-shortcuts] {
+  display: block;
+  background: #ffffff0a;
+  border-radius: 6px;
+  color: #ba9eff;
+  text-align: center;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.luma-shortcuts button[data-reset-shortcuts]:hover {
+  background: #ffffff14;
+}
