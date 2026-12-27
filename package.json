@@ -1,0 +1,37 @@
+{
+  "name": "luma",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "description": "Luma — интерактивные субтитры для Chrome",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "node tests/browser/extension.mjs && node tests/browser/translations.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/roboto": "^6.0.1",
+    "dexie": "^4.4.7",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/chrome": "^0.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "fake-indexeddb": "^6.2.9",
+    "playwright": "^1.57.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}
