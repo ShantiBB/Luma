@@ -44,6 +44,7 @@ const ru = {
   confirm: 'Удалить «{word}» из всех видео? Примеров будет удалено — {count}.',
   pending: 'Ожидает перевода',
   noTranslation: 'Перевод недоступен',
+  retry: 'Повторить перевод',
   retryWords: 'Повторить перевод',
 }
 const en: typeof ru = {
@@ -90,6 +91,7 @@ const en: typeof ru = {
   confirm: 'Delete “{word}” from all videos? This removes {count} saved example(s).',
   pending: 'Waiting for translation',
   noTranslation: 'Translation unavailable',
+  retry: 'Retry translation',
   retryWords: 'Retry translations',
 }
 

@@ -71,7 +71,8 @@ export function Saved() {
       </div>
       {!phrases.length && <p className="panel-empty">{labels.empty}</p>}
       {phrases.map((cue) => (
-        <Line key={interval(cue)} cue={cue} language={cue.language} translation={cue.translation} />
+        <Line key={interval(cue)} cue={cue} language={cue.language}
+          translation={cue.translation} cancelled={cue.cancelled} />
       ))}
     </>
   )

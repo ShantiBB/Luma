@@ -434,6 +434,12 @@
 .panel-actions span {
   width: 100%;
 }
+.luma-panel button[data-retry-phrase] {
+  display: block;
+  margin-block: 4px;
+  color: var(--violet);
+  font-size: inherit;
+}
 .luma-panel button[data-retry-words],
 .panel-actions button {
   color: var(--luma-mark, #c8c6d1);

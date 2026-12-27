@@ -97,6 +97,15 @@ it('resumes words independently of phrases, reports progress and retries only mi
     await vi.waitFor(async () => expect(await library.pending()).toEqual([]))
     expect(translate).toHaveBeenCalledTimes(7)
     expect(clear).toHaveBeenCalledWith('luma.pending')
+    const videoId = 'kino.watch/other'
+    await library.toggle(videoId, 'en', { text: 'I ran.', startMs: 120, endMs: 410 })
+    await library.setMark('en', 'extra', 'learn')
+    await library.clearData({ queue: true })
+    expect(await library.pending()).toEqual([])
+    await send({ type: 'phrases:retry', videoId, startMs: 120, endMs: 410 })
+    await vi.waitFor(async () => expect((await library.list(videoId))[0]?.translation).toBe('Я бежал.'))
+    expect(await library.pendingWords()).toEqual([])
+    expect(translate).toHaveBeenCalledTimes(8)
   } finally {
     library.close()
   }

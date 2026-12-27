@@ -115,8 +115,8 @@ export async function readSavedWords(
   return { words: response.words, translating: response.translating === true }
 }
 
-export async function retryWordTranslations() {
-  const response = await chrome.runtime.sendMessage({ type: 'marks:retry' })
+export async function retryWordTranslations(language?: string, word?: string) {
+  const response = await chrome.runtime.sendMessage({ type: 'marks:retry', language, word })
   if (response?.ok !== true) throw new Error('library-unavailable')
 }
 

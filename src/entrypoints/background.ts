@@ -108,7 +108,11 @@ export default defineBackground(() => {
       const input = { kind: 'line' as const, language: job.language, text: job.text }
       const result = await translator.translate(input, options, forQueue(options, site))
       if ('error' in result) {
-        if (result.error === 'too-long') continue
+        if (result.error === 'too-long' || result.error === 'unsupported') {
+          if (await library.cancel(job))
+            await chrome.storage.local.set({ phrasesRevision: crypto.randomUUID() })
+          continue
+        }
         return transient(result.error)
       }
       if (await library.complete(job, result.text)) {
@@ -252,7 +256,7 @@ export default defineBackground(() => {
     }
     if (request.type === 'marks:list') {
       const words = await library.readSavedWords(request.language)
-      return { words, translating: translating && words.some((word) => !word.translation?.trim()) }
+      return { words, translating: translating && words.some((word) => !word.cancelled && !word.translation?.trim()) }
     }
     if (request.type === 'marks:example') {
       const { language, word, action, example, translation } = request
@@ -275,8 +279,16 @@ export default defineBackground(() => {
     const site = siteForUrl(sender.url)
     if (!site || !sender.tab || (sender.frameId !== undefined && sender.frameId !== 0)) return
     if (message.type === 'marks:retry') {
-      runWords()
-      reply({ ok: true })
+      const source = typeof message.language === 'string' && direction(message.language)?.source
+      const job = source && typeof message.word === 'string' && message.word.length <= 256
+        ? library.retryWord(source, message.word)
+        : message.word === undefined ? library.retryWords() : undefined
+      if (!job) return
+      job.then(async () => {
+        await notifyWords()
+        runWords()
+        reply({ ok: true })
+      }).catch(() => reply({ error: true }))
       return true
     }
     if (message.type.startsWith('marks:')) {
@@ -323,6 +335,15 @@ export default defineBackground(() => {
     }
     if (!isLibraryRequest(message, site)) return
     const { videoId } = message
+    if (message.type === 'phrases:retry') {
+      library.retryPhrase(videoId, message.startMs, message.endMs).then(async () => {
+        await rememberPlayer()
+        await chrome.storage.local.set({ phrasesRevision: crypto.randomUUID() })
+        reply({ phrases: await library.list(videoId) })
+        runPhrases()
+      }).catch(() => reply({ error: true }))
+      return true
+    }
     const result =
       message.type === 'phrases:list'
         ? library.list(videoId)

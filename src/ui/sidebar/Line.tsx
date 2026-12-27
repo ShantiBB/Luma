@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '../../session/session'
+import { requestPhrases } from '../../library/requests'
 import type { Cue } from '../../subtitles/timeline'
 import { updateExample, type SavedWord } from '../../library/marks'
 import { useLabels } from '../../locales'
@@ -122,6 +123,7 @@ function LineTranslation({ cue, exampleFor }: { cue: Cue; exampleFor?: string })
 }
 
 type LineProps = {
+  cancelled?: boolean
   cue: Cue
   language?: string
   current?: boolean
@@ -131,6 +133,7 @@ type LineProps = {
   onDelete?: () => void
 }
 export const Line = memo(function Line({
+  cancelled,
   cue,
   language,
   current,
@@ -199,7 +202,21 @@ export const Line = memo(function Line({
         {translation ? (
           <div className="panel-translation">{translation}</div>
         ) : translation === null ? (
-          <div className="panel-translation">{p.pending}</div>
+          <div className="panel-translation">
+            {!cancelled && p.pending}
+            <button
+              data-retry-phrase=""
+              onClick={(event) => {
+                if (!event.isTrusted || cue.endMs === null) return
+                void requestPhrases({
+                  type: 'phrases:retry', videoId: session.target.videoId,
+                  startMs: cue.startMs, endMs: cue.endMs,
+                }).catch(() => panel.notify('unavailable'))
+              }}
+            >
+              {p.retry}
+            </button>
+          </div>
         ) : (
           (dual || exampleFor) && <LineTranslation cue={cue} exampleFor={exampleFor} />
         )}

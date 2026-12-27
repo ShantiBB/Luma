@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
-import { deleteExample, setMark, type SavedWord } from '../../library/marks'
+import { deleteExample, retryWordTranslations, setMark, type SavedWord } from '../../library/marks'
 import type { WordGroup } from '../../vocabulary/words'
 import { Panel, Line, interval } from './Line'
 import { Icon } from './Icon'
@@ -74,13 +74,20 @@ export function SavedEntry({ entry, all, group }: { entry: SavedWord; all: boole
           <span className="panel-term" data-status={status}>
             {word}
           </span>
-          <span className="panel-gloss">{translation || (translating ? p.pending : p.noTranslation)}</span>
+          <span className="panel-gloss">{translation || (translating && !entry.cancelled ? p.pending : p.noTranslation)}</span>
           <Icon name="arrow" />
         </button>
       </div>
       {expanded && (
         <>
           <div className="panel-actions">
+            {!translation && !confirm && (!translating || entry.cancelled) && (
+              <button data-retry-word="" onClick={(event) => {
+                if (event.isTrusted) update(retryWordTranslations(language, word))
+              }}>
+                {p.retry}
+              </button>
+            )}
             {confirm ? (
               <>
                 <span>{p.confirm.replace('{word}', word).replace('{count}', String(examples.length))}</span>
