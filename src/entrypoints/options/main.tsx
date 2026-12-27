@@ -13,6 +13,15 @@ import '../../ui/appearance-settings.css'
 import './style.css'
 
 const tabs = ['general', 'player', 'translation', 'sites', 'data', 'about'] as const
+type Tab = (typeof tabs)[number]
+
+function readRoute(lastSite: Site = sites[0]) {
+  const [section, platform] = location.hash.slice(1).split('/')
+  const tab = tabs.find((item) => item === section) ?? 'general'
+  const site = tab === 'player' ? sites.find((item) => item === platform) ?? lastSite : lastSite
+  return { tab, site }
+}
+
 const icons = [
   'M4 6h6m4 0h6M4 18h10m4 0h2M4 12h2m4 0h10M10 4v4M6 10v4M14 16v4',
   'M3 5h18v14H3zM10 9l5 3-5 3z',
@@ -30,9 +39,13 @@ function Options() {
   const language = useUiLanguage()
   const ru = language === 'ru'
   const [settings, setSettings] = useState<Settings>()
-  const [tab, select] = useState<typeof tabs[number]>('general')
-  const [site, setSite] = useState<Site>(sites[0])
+  const [{ tab, site }, setRoute] = useState(() => readRoute())
   useEffect(() => observeSettings(setSettings), [])
+  useEffect(() => {
+    const restore = () => setRoute((current) => readRoute(current.site))
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
   useLayoutEffect(() => {
     if (!settings) return
     document.documentElement.dataset.theme = settings.uiTheme
@@ -41,9 +54,13 @@ function Options() {
   const title = labels[language][tabs.indexOf(tab)]
   useEffect(() => { document.title = title + ' · Luma' }, [title])
   if (!settings) return null
-  function navigate(next: typeof tab) {
-    select(next)
-    window.scrollTo(0, 0)
+  function navigate(next: Tab, platform = site) {
+    const hash = next === 'player' ? '#player/' + platform : '#' + next
+    // Back leaves Playback in a single step, even after switching profiles.
+    if (next !== tab) history.pushState(null, '', hash)
+    else if (platform !== site) history.replaceState(null, '', hash)
+    setRoute({ tab: next, site: platform })
+    if (next !== tab) window.scrollTo(0, 0)
   }
   return <div className="settings-page">
     <aside>
@@ -61,13 +78,22 @@ function Options() {
       </nav>
     </aside>
     <article>
-      <h1>{title}</h1>
+      <div className="settings-heading">
+        <h1>{title}</h1>
+        {tab === 'player' && <button data-testid="back-to-sites" onClick={() => navigate('sites')}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+            strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14 8H2m5-5L2 8l5 5" />
+          </svg>
+          {ru ? 'К площадкам' : 'Back to platforms'}
+        </button>}
+      </div>
       {tab === 'data' && <DataPanel />}
       {(tab === 'general' || tab === 'translation') && <section className="preferences">
         <Preferences view={tab} />
       </section>}
-      {tab === 'player' && <PlaybackPanel site={site} onSelect={setSite} />}
-      {tab === 'sites' && <SitesPanel settings={settings} openPlayback={(next) => { setSite(next); navigate('player') }} />}
+      {tab === 'player' && <PlaybackPanel site={site} onSelect={(next) => navigate('player', next)} />}
+      {tab === 'sites' && <SitesPanel settings={settings} openPlayback={(next) => navigate('player', next)} />}
       {tab === 'about' && <section>
         <h2>Luma {chrome.runtime.getManifest().version}</h2>
         <p>{ru ? 'Интерактивные субтитры для kino.watch и YouTube.' : 'Interactive subtitles for kino.watch and YouTube.'}</p>

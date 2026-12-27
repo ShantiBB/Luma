@@ -27,7 +27,22 @@ nav button, .data-panel button, .sites-panel button {
 nav button svg { flex: none; }
 nav button:hover, .data-panel button:hover, .sites-panel button:hover { color: var(--ink); background: var(--hover); }
 nav button[aria-current] { color: var(--light); background: color-mix(in srgb, var(--accent) 15%, transparent); }
-article > h1 { font-size: 26px; letter-spacing: -.03em; margin-bottom: 20px; }
+.settings-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.settings-heading h1 { font-size: 26px; letter-spacing: -.03em; }
+.settings-heading button {
+  width: auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--light);
+  font-weight: 500;
+}
 section {
   min-width: 0;
   background: var(--surface);
