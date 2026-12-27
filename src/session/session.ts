@@ -6,10 +6,12 @@ import type { Settings } from '../library/settings'
 import type { SavedPhrase } from '../library/phrases'
 import { requestPhrases } from '../library/requests'
 import { observeLocalChanges } from '../library/local-changes'
+import { createLineBuffer } from '../translation/lookup'
 type ErrorCode = 'unavailable' | 'playbackFailed'
 
 type View = {
   active: readonly Cue[]
+  panelCue: Cue | undefined
   canPrevious: boolean
   canNext: boolean
   rows: readonly Cue[]
@@ -21,11 +23,23 @@ type View = {
   settings: Settings
 }
 
+// Keep native objects for active-line identity. VTT can repeat the last cue of
+// the previous part, and the player later supplies the same intervals itself.
+function transcript(native: readonly Cue[], extra: readonly Cue[]) {
+  if (!extra.length) return native
+  const interval = (cue: Cue) => cue.startMs + ':' + cue.endMs
+  const seen = new Set(native.map(interval))
+  const missing = extra.filter((cue) => !seen.has(interval(cue)))
+  return missing.length ? [...native, ...missing].sort((a, b) => a.startMs - b.startMs) : native
+}
+
 export function createSession(adapter: PlatformAdapter, target: PlayerTarget, settings: Settings) {
   const { video } = target
   const timeline = new Timeline()
+  const extra = new Timeline()
   const store = createStore<View>(() => ({
     active: [],
+    panelCue: undefined,
     canPrevious: false,
     canNext: false,
     rows: [],
@@ -90,24 +104,36 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   }
   let playback = controller()
 
-  function currentFrame() {
+  function positionMs() {
     // The pinned phrase can still be visible after the next one has started.
-    return timeline.at(pinned?.startMs ?? Math.round(video.currentTime * 1000))
+    return pinned?.startMs ?? Math.round(video.currentTime * 1000)
+  }
+
+  function currentFrame() {
+    return timeline.at(positionMs())
   }
 
   function renderTime() {
     const position = currentFrame()
     const active = pinned ? [pinned] : position.active
+    // The overlay follows the native interval exactly. In silence the panel
+    // can also follow parts already loaded for browsing ahead of playback.
+    let panelCue = active[0] ?? position.latest
+    if (!active.length && extra.cues.length) {
+      const additional = extra.at(Math.round(video.currentTime * 1000)).latest
+      if ((additional?.endMs ?? -Infinity) > (panelCue?.endMs ?? -Infinity)) panelCue = additional
+    }
     const canPrevious = adapter.capabilities.seek && position.previous !== undefined
     const canNext = adapter.capabilities.seek && position.next !== undefined
     const state = store.getState()
     if (
       state.canPrevious !== canPrevious ||
       state.canNext !== canNext ||
+      state.panelCue !== panelCue ||
       state.active.length !== active.length ||
       state.active.some((cue, i) => cue !== active[i])
     ) {
-      store.setState({ active, canPrevious, canNext })
+      store.setState({ active, panelCue, canPrevious, canNext })
     }
   }
 
@@ -121,15 +147,23 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
 
   const unsubscribe = adapter.subscribe(target, (snapshot) => {
     const id = snapshot?.trackId ?? null
+    if (snapshot?.supplemental) {
+      if (id === trackId && snapshot.language === store.getState().language && extra.merge(snapshot.rows)) {
+        store.setState({ rows: transcript(timeline.cues, extra.cues) })
+        renderTime()
+      }
+      return
+    }
     if (id !== trackId || store.getState().language !== (snapshot?.language ?? '')) {
       timeline.reset()
+      extra.reset()
       pinned = null
       playback.dispose()
       playback = controller()
       trackId = id
     }
     if (snapshot) timeline.merge(snapshot.rows)
-    store.setState({ rows: timeline.cues, language: snapshot?.language ?? '' })
+    store.setState({ rows: transcript(timeline.cues, extra.cues), language: snapshot?.language ?? '' })
     tick()
   })
   for (const event of ['playing', 'pause', 'seeking', 'seeked', 'timeupdate', 'loadedmetadata', 'ended']) {
@@ -140,13 +174,17 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   return {
     store,
     target,
+    positionMs,
+    lines: createLineBuffer(),
     togglePhrase: (cue: Cue) => loadPhrases(cue),
     seekable: adapter.capabilities.seek,
+    hasSidebar: adapter.capabilities.sidebar,
     stepPhrase(direction: 'previous' | 'next') {
-      if (ended || !adapter.capabilities.seek) return
+      if (ended || !adapter.capabilities.seek) return false
       const start = currentFrame()[direction]
-      if (start === undefined) return
+      if (start === undefined) return false
       playback.seek(start)
+      return true
     },
     hover: (cue: Cue | null) => playback.hover(cue),
     dictionary: (open: boolean) => playback.dictionary(open),
