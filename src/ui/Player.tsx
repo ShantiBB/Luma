@@ -46,6 +46,7 @@ export function Player({ session, setCaptions }: Props) {
           <Translation
             key={JSON.stringify([language, ...active])}
             session={session}
+            cue={cue}
             language={language}
             text={active.map((row) => row.text).join('\n')}
           />

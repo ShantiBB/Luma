@@ -78,8 +78,33 @@ try {
     const localFetch = self.fetch.bind(self)
     self.fetch = async (input, init) => {
       const request = new Request(input, init)
-      if (request.url.startsWith(chrome.runtime.getURL('icon/'))) return localFetch(request)
+      if (
+        request.url.startsWith(chrome.runtime.getURL('icon/')) ||
+        request.url.startsWith(chrome.runtime.getURL('dictionaries/'))
+      )
+        return localFetch(request)
       const { origin, pathname, searchParams } = new URL(request.url)
+      if (
+        origin === 'https://freedictionaryapi.com' &&
+        pathname === '/api/v1/entries/en/first' &&
+        searchParams.get('translations') === 'true'
+      ) {
+        self.requests.push('freeDictionary')
+        return Response.json({
+          entries: [
+            {
+              senses: [
+                {
+                  translations: ['пе́рвый', 'сначала', 'впервые', 'сперва'].map((word) => ({
+                    word,
+                    language: { code: 'ru' },
+                  })),
+                },
+              ],
+            },
+          ],
+        })
+      }
       if (origin + pathname !== 'https://api.mymemory.translated.net/get' || request.method !== 'GET') {
         self.requests.push('unexpected')
         throw new Error('Unmocked network request')
@@ -153,8 +178,16 @@ try {
   )
   const waitForPhrase = waitForSavedPhrase.bind(null, popup, tab)
   assert.equal(await myMemory.isChecked(), false)
+  const words = popup.getByTestId('word-translator')
+  assert.equal(await words.inputValue(), 'inherit')
   await seek(4.5, 'Second')
   await word.click()
+  await dictionary.getByRole('link', { name: 'OpenRussian', exact: true }).waitFor()
+  assert.equal(await isolated('keylessTrace.checks'), 0)
+  assert.deepEqual(await requests(), [])
+  console.log('PASS  default words use OpenRussian before Chrome or network services')
+
+  await words.selectOption('chrome')
   await dictionary.locator('a[href*="translate.google."]').waitFor()
   assert.ok((await isolated('keylessTrace.checks')) > 0)
   await savePhrase()
@@ -166,12 +199,10 @@ try {
   await popup.getByTestId('fallback-translator').selectOption('mymemory')
   assert.equal(await popup.locator('.provider-key').count(), 0)
   await waitForPhrase(4000, 'memory-fixture-Second.')
-  await word.hover()
-  await tooltip.filter({ hasText: 'memory-fixture-Second' }).waitFor()
-  const expectedRequests = [
-    { q: 'Second.', langpair: 'en|ru' },
-    { q: 'Second', langpair: 'en|ru' },
-  ]
+  await word.click()
+  await dictionary.locator('a[href*="translate.google."]').waitFor()
+  await page.keyboard.press('Escape')
+  const expectedRequests = [{ q: 'Second.', langpair: 'en|ru' }]
   assert.deepEqual(await requests(), expectedRequests)
   await page.mouse.move(5, 5)
   await myMemory.uncheck()
@@ -179,7 +210,7 @@ try {
   await word.click()
   await dictionary.locator('a[href*="translate.google."]').waitFor()
   assert.deepEqual(await requests(), expectedRequests)
-  console.log('PASS  MyMemory opt-in drains the queue and opting out stops new requests')
+  console.log('PASS  MyMemory opt-in drains the queue without receiving individual words')
 
   async function readFirstCue() {
     await seek(1.7, 'First')
@@ -242,8 +273,51 @@ try {
   assert.equal(await popup.locator('.provider-key').count(), 0)
   await seek(1.7, 'First')
   await word.hover()
-  await tooltip.filter({ hasText: 'memory-fixture-First' }).waitFor()
-  assert.equal((await requests()).at(-1).q, 'First')
+  await tooltip.filter({ hasText: 'chrome-fixture-First' }).waitFor()
+  assert.deepEqual(await requests(), expectedRequests)
+  assert.equal(await words.inputValue(), 'chrome')
+  assert.equal(await words.locator('option[value="mymemory"]').count(), 0)
+  await popup.evaluate(() => chrome.storage.local.set({ wordTranslator: 'mymemory' }))
+  await popup.waitForFunction(
+    () => document.querySelector('[data-testid="word-translator"]').value === 'chrome',
+  )
+  await word.click()
+  await dictionary.locator('.luma-more').click()
+  await dictionary.getByText('впервые').waitFor()
+  await page.keyboard.press('Escape')
+  await page.mouse.move(5, 5)
+  await words.selectOption('freeDictionary')
+  await popup.reload()
+  await words.waitFor()
+  assert.equal(await words.inputValue(), 'freeDictionary')
+  assert.equal(await popup.locator('.provider-key').count(), 0)
+  assert.equal(await translator.inputValue(), 'mymemory')
+  await page.bringToFront()
+  await word.hover()
+  const rows = tooltip.locator('.luma-short > div')
+  await rows.nth(2).waitFor()
+  assert.deepEqual(await rows.allTextContents(), ['первый', 'сначала', 'впервые'])
+  await word.click()
+  await dictionary.getByText('сперва').waitFor()
+  assert.equal(await dictionary.locator('.luma-senses li').count(), 4)
+  assert.equal(await words.locator('option[value="dictionaryDev"]').count(), 0)
+  await popup.evaluate(() => chrome.storage.local.set({ wordTranslator: 'dictionaryDev' }))
+  await popup.waitForFunction(
+    () => document.querySelector('[data-testid="word-translator"]').value === 'freedict',
+  )
+  await dictionary.getByRole('link', { name: 'FreeDict', exact: true }).waitFor()
+  assert.equal(await translator.inputValue(), 'mymemory')
+  for (const [id, title] of [
+    ['freedict', 'FreeDict'],
+    ['openRussian', 'OpenRussian'],
+  ]) {
+    await words.selectOption(id)
+    await dictionary.getByRole('link', { name: title, exact: true }).waitFor()
+    assert.match(await dictionary.locator('.luma-senses').innerText(), /первый/i)
+  }
+  assert.deepEqual((await requests()).slice(expectedRequests.length), ['freeDictionary'])
+  assert.deepEqual(errors, [])
+  console.log('PASS  multiple meanings, dictionary cache, and independent word selection')
 } finally {
   await context?.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })

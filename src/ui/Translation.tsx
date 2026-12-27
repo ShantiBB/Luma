@@ -1,90 +1,99 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from 'zustand'
-import { language as locale, providerNames, translationLabels } from '../locales'
+import { useUiLanguage, useProviderNames, useTranslationLabels } from '../locales'
 import { direction, type Input, type Result } from '../translation/model'
+import { lookupId, requestLookup } from '../translation/lookup'
 import type { Settings } from '../library/settings'
 import type { Session } from '../session/session'
+import type { WordStatus } from '../library/marks'
+import type { Cue } from '../subtitles/timeline'
 import { useMarkedWords, WordMarks } from './WordMarks'
 
-const copy =
-  locale === 'ru'
-    ? {
-        close: 'Закрыть',
-        manual: 'Открыть перевод',
-        hide: 'Скрыть',
-        loading: 'Перевод…',
-        'missing-key': 'Нет ключа API. Открыть перевод на сайте',
-        denied: 'Сервис отклонил запрос. Проверьте ключ и доступ к API.',
-        quota: 'Лимит перевода исчерпан.',
-        rate: 'Слишком много запросов. Повторите позже.',
-        offline: 'Нет связи с переводчиком.',
-        temporary: 'Переводчик временно недоступен.',
-        'chrome-unavailable': 'Локальный перевод Chrome недоступен. Выберите другой переводчик в Luma.',
-        activation: 'Нажмите на слово, чтобы запустить перевод Chrome.',
-        preparing: 'Chrome готовит языковой пакет…',
-        'no-page': 'Откройте плеер заново для локального перевода.',
-        'too-long': 'Фраза длиннее лимита MyMemory в 500 байт.',
-        disabled: 'Перевод приостановлен.',
-        storage: 'Не удалось загрузить перевод.',
-        unsupported: 'Поддерживаются английский и русский.',
-      }
-    : {
-        close: 'Close',
-        manual: 'Open translation',
-        hide: 'Hide',
-        loading: 'Translating…',
-        'missing-key': 'No API key. Open translation on the web',
-        denied: 'Request denied. Check your API key and API access.',
-        quota: 'Translation limit reached.',
-        rate: 'Too many requests. Try again later.',
-        offline: 'Could not connect to translator.',
-        temporary: 'Translation temporarily unavailable.',
-        'chrome-unavailable': 'Local translation is unavailable. Choose another translator in Luma.',
-        activation: 'Click a word to start Chrome Translator.',
-        preparing: 'Chrome is preparing the language pack…',
-        'no-page': 'Reopen the player to translate locally.',
-        'too-long': 'This line exceeds the 500-byte MyMemory limit.',
-        disabled: 'Translation paused.',
-        storage: 'Could not load translation.',
-        unsupported: 'Only English and Russian are supported.',
-      }
+const ru = {
+  close: 'Закрыть',
+  'no-entry': 'В словаре нет подходящих значений.',
+  more: 'Ещё значения',
+  examples: 'Все фразы с этим словом',
+  manual: 'Открыть перевод',
+  hide: 'Скрыть',
+  loading: 'Перевод…',
+  'missing-key': 'Нет ключа API. Открыть перевод на сайте',
+  denied: 'Сервис отклонил запрос. Проверьте ключ и доступ к API.',
+  quota: 'Лимит перевода исчерпан.',
+  rate: 'Слишком много запросов. Повторите позже.',
+  offline: 'Нет связи с переводчиком.',
+  temporary: 'Переводчик временно недоступен.',
+  'chrome-unavailable': 'Локальный перевод Chrome недоступен. Выберите другой переводчик в Luma.',
+  activation: 'Нажмите на слово, чтобы запустить перевод Chrome.',
+  preparing: 'Chrome готовит языковой пакет…',
+  'no-page': 'Откройте плеер заново для локального перевода.',
+  'too-long': 'Фраза длиннее лимита MyMemory в 500 байт.',
+  disabled: 'Перевод приостановлен.',
+  storage: 'Не удалось загрузить перевод.',
+  unsupported: 'Поддерживаются английский и русский.',
+}
+const en: typeof ru = {
+  close: 'Close',
+  'no-entry': 'No matching meanings in this dictionary.',
+  more: 'More meanings',
+  examples: 'All lines with this word',
+  manual: 'Open translation',
+  hide: 'Hide',
+  loading: 'Translating…',
+  'missing-key': 'No API key. Open translation on the web',
+  denied: 'Request denied. Check your API key and API access.',
+  quota: 'Translation limit reached.',
+  rate: 'Too many requests. Try again later.',
+  offline: 'Could not connect to translator.',
+  temporary: 'Translation temporarily unavailable.',
+  'chrome-unavailable': 'Local translation is unavailable. Choose another translator in Luma.',
+  activation: 'Click a word to start Chrome Translator.',
+  preparing: 'Chrome is preparing the language pack…',
+  'no-page': 'Reopen the player to translate locally.',
+  'too-long': 'This line exceeds the 500-byte MyMemory limit.',
+  disabled: 'Translation paused.',
+  storage: 'Could not load translation.',
+  unsupported: 'Only English and Russian are supported.',
+}
+const useCopy = () => (useUiLanguage() === 'ru' ? ru : en)
 
-function useLookup(kind: Input['kind'], text: string | undefined, language: string, settings: Settings) {
+export function useLookup(
+  kind: Input['kind'],
+  text: string | undefined,
+  language: string,
+  settings: Settings,
+  {
+    more = false,
+    enabled = true,
+    lines,
+  }: { more?: boolean; enabled?: boolean; lines?: Session['lines'] } = {},
+) {
   const [last, setLast] = useState<{ id: string; result: Result }>()
-  const id = JSON.stringify([
-    kind,
-    text,
-    language,
-    settings.translator,
-    settings.autoFallback,
-    settings.autoFallback && settings.fallbackTranslator,
-    settings.myMemoryFallback,
-    settings.translationRevision,
-  ])
+  const id = text && lookupId({ kind, text, language }, settings, more)
+  const ready = id ? lines?.peek(id) : undefined
   useEffect(() => {
-    if (!text || !chrome.runtime?.id) {
+    if (!enabled) return
+    if (!text || !id) {
       setLast(undefined)
       return
     }
     let current = true
     const input: Input = { kind, text, language }
-    chrome.runtime
-      .sendMessage({ type: 'luma:translate', input })
-      .then((result: Result) => {
-        if (current) setLast({ id, result: result ?? { error: 'storage' } })
-      })
-      .catch(() => {
-        if (current) setLast({ id, result: { error: 'storage' } })
-      })
+    const request = lines ? lines.load(input, id) : requestLookup(input, more)
+    void request.then((result) => {
+      if (current) setLast({ id, result })
+    })
     return () => {
       current = false
     }
-  }, [id, kind, text, language])
-  return last?.id === id ? last.result : undefined
+  }, [id, kind, text, language, more, enabled, lines])
+  return ready ?? (last && last.id === id ? last.result : undefined)
 }
 
 function WebLinks({ text, language }: { text: string; language: string }) {
+  const copy = useCopy()
+  const providerNames = useProviderNames()
   const pair = direction(language)
   if (!pair) return null
   const { source, target } = pair
@@ -110,9 +119,113 @@ function WebLinks({ text, language }: { text: string; language: string }) {
   )
 }
 
-function Reply({ result, text, language }: { result?: Result; text: string; language: string }) {
+function Meanings({
+  result,
+  compact = false,
+  word = false,
+  exclude,
+}: {
+  result: Extract<Result, { text: string }>
+  compact?: boolean
+  word?: boolean
+  exclude?: string
+}) {
+  const copy = useCopy()
+  const providerNames = useProviderNames()
+  const { entry, provider } = result
+  const clean = (text: string) => text.replace(/\u0301/gu, '')
+  if (!entry && !compact) return <>{word ? clean(result.text) : result.text}</>
+  const values = [...new Set((entry?.meanings ?? [result.text]).map(clean))].filter(
+    (value) => value.toLowerCase() !== clean(exclude ?? '').toLowerCase(),
+  )
+  if (!values.length) return <small>{copy['no-entry']}</small>
+  if (compact)
+    return (
+      <div className="luma-short">
+        {values.slice(0, 3).map((value) => (
+          <div key={value}>{value}</div>
+        ))}
+      </div>
+    )
+  if (!entry) return null
+  return (
+    <>
+      <ol className="luma-senses">
+        {values.map((value) => (
+          <li key={value}>{value}</li>
+        ))}
+      </ol>
+      <small className="luma-credit">
+        {provider === 'freeDictionary' && (
+          <a href="https://freedictionaryapi.com/" target="_blank" rel="noopener noreferrer">
+            FreeDictionaryAPI.com
+          </a>
+        )}
+        <a href={entry.source} target="_blank" rel="noopener noreferrer">
+          {provider === 'freeDictionary' ? 'Wiktionary' : providerNames[provider]}
+        </a>
+        {provider !== 'microsoft' && (
+          <a
+            href="https://creativecommons.org/licenses/by-sa/4.0/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            CC BY-SA 4.0
+          </a>
+        )}
+      </small>
+    </>
+  )
+}
+
+function MoreMeanings({
+  word,
+  language,
+  settings,
+  exclude,
+}: {
+  word: string
+  language: string
+  settings: Settings
+  exclude?: string
+}) {
+  const copy = useCopy()
+  const [open, setOpen] = useState(false)
+  const result = useLookup('word', open ? word : undefined, language, settings, { more: true })
+  if (!open)
+    return (
+      <button
+        className="luma-more"
+        title="FreeDictionaryAPI.com"
+        onClick={(event) => {
+          if (event.isTrusted) setOpen(true)
+        }}
+      >
+        {copy.more} ↗
+      </button>
+    )
+  if (!result) return <small>{copy.loading}</small>
+  return 'error' in result ? (
+    <small>{copy[result.error]}</small>
+  ) : (
+    <Meanings result={result} exclude={exclude} />
+  )
+}
+
+function Reply({
+  result,
+  text,
+  language,
+  word,
+}: {
+  word?: boolean
+  result?: Result
+  text: string
+  language: string
+}) {
+  const copy = useCopy()
   if (!result) return <small className="luma-loading">{copy.loading}</small>
-  if ('text' in result) return <span>{result.text}</span>
+  if ('text' in result) return word ? <Meanings result={result} word /> : <span>{result.text}</span>
   if (result.error === 'preparing' || result.error === 'activation')
     return <small className="luma-loading">{copy[result.error]}</small>
   return (
@@ -123,16 +236,24 @@ function Reply({ result, text, language }: { result?: Result; text: string; lang
   )
 }
 
-type Selection = { word: string; anchor: HTMLElement; expanded: boolean }
+export type Selection = {
+  word: string
+  anchor: HTMLElement
+  expanded: boolean
+  showExamples?: () => void
+}
 
 function Bubble({ item, children, close }: { item: Selection; children: ReactNode; close: () => void }) {
+  const copy = useCopy()
   const ref = useRef<HTMLDivElement>(null)
   const { anchor, expanded } = item
   const host = (anchor.getRootNode() as ShadowRoot).host as HTMLElement
-  const parent = anchor.closest('.luma-row')!.parentElement!
+  const surface = anchor.closest('.luma-row, .luma-panel')
+  const parent = anchor.closest('.luma-caption-frame, .luma-panel')?.parentElement
   useLayoutEffect(() => {
-    const el = ref.current!
-    function place() {
+    const el = ref.current
+    if (!el || !surface) return
+    const place = () => {
       const frame = host.getBoundingClientRect(),
         r = anchor.getBoundingClientRect()
       const desiredLeft = r.left - frame.left + (r.width - el.offsetWidth) / 2
@@ -148,10 +269,10 @@ function Bubble({ item, children, close }: { item: Selection; children: ReactNod
     const observer = new ResizeObserver(place)
     observer.observe(el)
     observer.observe(host)
-    observer.observe(anchor.closest('.luma-row')!)
+    observer.observe(surface)
     place()
     return () => observer.disconnect()
-  }, [anchor, host])
+  }, [anchor, host, surface])
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       if (!e.composedPath().includes(ref.current!) && !e.composedPath().includes(anchor)) close()
@@ -166,6 +287,7 @@ function Bubble({ item, children, close }: { item: Selection; children: ReactNod
       document.removeEventListener('keydown', escape, true)
     }
   }, [anchor, close])
+  if (!parent) return null
   return createPortal(
     <div
       ref={ref}
@@ -187,14 +309,18 @@ function Bubble({ item, children, close }: { item: Selection; children: ReactNod
 
 export function Translation({
   session,
+  cue,
   text,
   language,
 }: {
   session: Session
+  cue: Cue
   text: string
   language: string
 }) {
   const settings = useStore(session.store, (state) => state.settings)
+  const copy = useCopy()
+  const translationLabels = useTranslationLabels()
   const wordMarksRevision = useStore(session.store, (state) => state.wordMarksRevision)
   const { tokens, statusFor } = useMarkedWords(text, language, wordMarksRevision)
   const [item, select] = useState<Selection>()
@@ -202,8 +328,7 @@ export function Translation({
   const timer = useRef<number | undefined>(undefined)
   const visible = show || settings.dualSubtitles
   const translationLabel = show ? copy.hide : translationLabels.title
-  const line = useLookup('line', visible ? text : undefined, language, settings)
-  const result = useLookup('word', item?.word, language, settings)
+  const line = useLookup('line', visible ? text : undefined, language, settings, { lines: session.lines })
   const close = () => {
     clearTimeout(timer.current)
     select(undefined)
@@ -291,35 +416,106 @@ export function Translation({
           <Reply result={line} text={text} language={language} />
         </div>
       )}
-      {item &&
-        (item.expanded ||
-          !result ||
-          'text' in result ||
-          result.error === 'activation' ||
-          result.error === 'preparing') && (
-          <Bubble item={item} close={close}>
-            {item.expanded ? (
-              <>
-                <strong>{item.word}</strong>
-                <div className="luma-meaning">
-                  <Reply result={result} text={item.word} language={language} />
-                </div>
-                <WordMarks
-                  key={item.word}
-                  word={item.word}
-                  language={language}
-                  status={statusFor(item.word)}
-                />
-                <div className="luma-context">{text}</div>
-                {result && 'text' in result && <small>{providerNames[result.provider]}</small>}
-              </>
-            ) : result && 'text' in result ? (
-              result.text
-            ) : (
-              <span className="luma-loading">{result ? copy[result.error] : copy.loading}</span>
-            )}
-          </Bubble>
-        )}
+      {item && (
+        <WordBubble
+          session={session}
+          item={item}
+          language={language}
+          close={close}
+          status={statusFor(item.word)}
+          cue={cue}
+          text={text}
+          exampleTranslation={line && 'text' in line ? line.text : undefined}
+        />
+      )}
     </div>
+  )
+}
+
+export function WordBubble({
+  session,
+  item,
+  language,
+  close,
+  status,
+  cue,
+  text = cue.text,
+  wordInfo,
+  exampleTranslation,
+}: {
+  session: Session
+  item: Selection
+  language: string
+  close: () => void
+  status?: WordStatus
+  cue: Cue
+  text?: string
+  wordInfo?: string
+  exampleTranslation?: string
+}) {
+  const settings = useStore(session.store, (state) => state.settings)
+  const copy = useCopy()
+  const providerNames = useProviderNames()
+  const revision = useStore(session.store, (state) => state.wordMarksRevision)
+  const result = useLookup('word', item.word, language, settings)
+  if (
+    !item.expanded &&
+    result &&
+    'error' in result &&
+    result.error !== 'activation' &&
+    result.error !== 'preparing'
+  )
+    return null
+  return (
+    <Bubble item={item} close={close}>
+      {item.expanded ? (
+        <>
+          <strong>{item.word}</strong>
+          {wordInfo && <small data-word-info="">{wordInfo}</small>}
+          <div className="luma-meaning">
+            <Reply word result={result} text={item.word} language={language} />
+            {result && 'text' in result && !result.entry && (
+              <MoreMeanings
+                key={item.word}
+                word={item.word}
+                language={language}
+                settings={settings}
+                exclude={result.text}
+              />
+            )}
+          </div>
+          <WordMarks
+            key={item.word}
+            word={item.word}
+            language={language}
+            status={status}
+            wordMarksRevision={revision}
+            videoId={session.target.videoId}
+            cue={cue}
+            translation={result && 'text' in result ? result.text : undefined}
+            exampleTranslation={exampleTranslation}
+          />
+          <div className="luma-context">{text}</div>
+          {item.showExamples && (
+            <button
+              className="luma-more"
+              data-show-examples=""
+              onClick={(event) => {
+                if (!event.isTrusted) return
+                close()
+                item.showExamples?.()
+              }}
+            >
+              {copy.examples}
+            </button>
+          )}
+          {result && 'text' in result && !result.entry && <small>{providerNames[result.provider]}</small>}
+        </>
+      ) : result && 'text' in result ? (
+        <Meanings result={result} compact />
+      ) : (
+        <span className="luma-loading">{result ? copy[result.error] : copy.loading}</span>
+      )}
+    </Bubble>
   )
 }

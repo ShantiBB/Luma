@@ -185,7 +185,3 @@ const translationEn: typeof translationRu = {
 }
 
 export const useTranslationLabels = () => (useUiLanguage() === 'ru' ? translationRu : translationEn)
-
-export const language = browserLanguage()
-export const providerNames = language === 'ru' ? providersRu : providersEn
-export const translationLabels = language === 'ru' ? translationRu : translationEn
