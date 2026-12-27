@@ -1,19 +1,15 @@
 import type { SavedPhrase } from './phrases'
 import type { Cue } from '../subtitles/timeline'
+import { isVideoId, type Site } from './sites'
 
 type Request =
   | { type: 'phrases:list'; videoId: string }
   | { type: 'phrases:toggle'; videoId: string; language: string; cue: Cue }
 
-export function isLibraryRequest(value: unknown): value is Request {
+export function isLibraryRequest(value: unknown, sender?: Site): value is Request {
   if (!value || typeof value !== 'object') return false
   const msg = value as Partial<Request>
-  if (
-    typeof msg.videoId !== 'string' ||
-    !msg.videoId.startsWith('kino.watch/') ||
-    msg.videoId.length > 1024
-  )
-    return false
+  if (!isVideoId(msg.videoId, sender)) return false
   if (msg.type === 'phrases:list') return true
   if (msg.type !== 'phrases:toggle' || typeof msg.language !== 'string' || msg.language.length > 64)
     return false

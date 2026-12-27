@@ -21,6 +21,7 @@ export const defaults = {
   enabled: true,
   uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
   'kino.watch': true,
+  'youtube.com': true,
   panelOpen: false,
   panelWidth: 360,
   showPhraseButtons: true,

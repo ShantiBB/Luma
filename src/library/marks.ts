@@ -1,5 +1,6 @@
 import type { Cue } from '../subtitles/timeline'
 import { direction, type Direction } from '../translation/model'
+import { isVideoId, type Site } from './sites'
 
 export type WordStatus = 'learn' | 'known'
 export type WordExample = { videoId: string; cue: Cue; translation?: string }
@@ -40,13 +41,11 @@ function validTranslation(value: unknown) {
   return value === undefined || (typeof value === 'string' && value.length <= 16_384 && !!value.trim())
 }
 
-function parseExample(value: unknown): WordExample | undefined {
+function parseExample(value: unknown, sender?: Site): WordExample | undefined {
   if (!value || typeof value !== 'object') return
   const { videoId, cue, translation } = value as Partial<WordExample>
   if (
-    typeof videoId !== 'string' ||
-    !videoId.startsWith('kino.watch/') ||
-    videoId.length > 1024 ||
+    !isVideoId(videoId, sender) ||
     !cue ||
     typeof cue.text !== 'string' ||
     !cue.text.trim() ||
@@ -60,7 +59,7 @@ function parseExample(value: unknown): WordExample | undefined {
   return { videoId, cue: { startMs, endMs, text }, translation }
 }
 
-export function parseMarkRequest(value: unknown): MarkRequest | undefined {
+export function parseMarkRequest(value: unknown, sender?: Site): MarkRequest | undefined {
   if (!value || typeof value !== 'object') return
   const msg = value as Partial<MarkRequest>
   if (typeof msg.language !== 'string' || msg.language.length > 64) return
@@ -70,7 +69,7 @@ export function parseMarkRequest(value: unknown): MarkRequest | undefined {
   if (msg.type === 'marks:set' || msg.type === 'marks:example') {
     const word = token(msg.word)
     if (!word || !validTranslation(msg.translation)) return
-    const example = parseExample(msg.example)
+    const example = parseExample(msg.example, sender)
     if (msg.example !== undefined && !example) return
     const translation = msg.translation?.replace(/\u0301/gu, '').trim()
     if (msg.type === 'marks:example') {

@@ -176,7 +176,7 @@ export function createTranslator(
       local?: LocalTranslate,
       more = false,
     ): Promise<Result> {
-      if (!settings.enabled || !settings['kino.watch']) return { error: 'disabled' }
+      if (!settings.enabled) return { error: 'disabled' }
       if (!isInput(input) || !direction(input.language)) return { error: 'unsupported' }
       try {
         const signal = lifetime.signal

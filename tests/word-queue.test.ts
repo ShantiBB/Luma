@@ -18,7 +18,7 @@ it('resumes words independently of phrases, reports progress and retries only mi
   const library = createLibrary()
   await library.setMark('en', 'apple', 'learn')
   await library.setMark('en', 'ran', 'known')
-  await library.toggle('video', 'en', { text: 'I ran.', startMs: 100, endMs: 500 })
+  await library.toggle('kino.watch/video', 'en', { text: 'I ran.', startMs: 100, endMs: 500 })
   const sender = { id: 'luma', url: 'https://kino.watch/player', tab: { id: 1 }, documentId: 'player' }
   const onMessage = { addListener: vi.fn() }
   const onChanged = { addListener: vi.fn() }

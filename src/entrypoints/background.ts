@@ -3,6 +3,7 @@ import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
 import { isLibraryRequest } from '../library/requests'
 import { defaults, fallbackFor, type Settings } from '../library/settings'
+import { siteForUrl, sites, videoSite, type Site } from '../library/sites'
 import { createVault } from '../translation/vault'
 import { createTranslator } from '../translation/translator'
 import {
@@ -22,21 +23,36 @@ const settings = async () => (await chrome.storage.local.get(defaults)) as Setti
 type Player = { tabId: number; documentId: string }
 
 // Pin the request to the original document, even if the user navigates mid-lookup.
-function inPlayer(player?: Player): LocalTranslate {
+function inPlayer(player: Player): LocalTranslate {
   return async (text, pair) => {
     try {
-      const target =
-        player ?? ((await chrome.storage.session.get('localPlayer')).localPlayer as Player | undefined)
-      if (target) {
-        const reply = await chrome.tabs.sendMessage(
-          target.tabId,
-          { type: 'luma:local-translate', text, pair },
-          { documentId: target.documentId },
-        )
-        if (reply) return reply
-      }
+      const reply = await chrome.tabs.sendMessage(
+        player.tabId,
+        { type: 'luma:local-translate', text, pair },
+        { documentId: player.documentId },
+      )
+      if (reply) return reply
     } catch {
       // The old document may have closed while Chrome was loading a language pack.
+    }
+    return { error: 'no-page' }
+  }
+}
+
+const playerKey = (site: Site) => 'localPlayer:' + site
+
+// Keep a local translation target per site. Closing YouTube must not prevent
+// the saved vocabulary queue from using an open kino.watch player.
+function forQueue(options: Settings, preferred?: Site): LocalTranslate {
+  return async (text, pair) => {
+    const order = preferred ? [preferred, ...sites.filter((site) => site !== preferred)] : sites
+    const active = order.filter((site) => options[site])
+    const players = await chrome.storage.session.get(active.map(playerKey))
+    for (const site of active) {
+      const target = players[playerKey(site)] as Player | undefined
+      if (!target) continue
+      const result = await inPlayer(target)(text, pair)
+      if (!('error' in result) || result.error !== 'no-page') return result
     }
     return { error: 'no-page' }
   }
@@ -85,8 +101,12 @@ export default defineBackground(() => {
     if (!jobs.length) return false
     await scheduleRetry()
     for (const job of jobs) {
+      const site = videoSite(job.videoId)
+      const options = await settings()
+      if (!options.enabled) return false
+      if (!site || !options[site]) continue
       const input = { kind: 'line' as const, language: job.language, text: job.text }
-      const result = await translator.translate(input, await settings(), inPlayer())
+      const result = await translator.translate(input, options, forQueue(options, site))
       if ('error' in result) {
         if (result.error === 'too-long') continue
         return transient(result.error)
@@ -106,7 +126,7 @@ export default defineBackground(() => {
     const jobs = await library.pendingWords()
     if (!jobs.length) return false
     const options = await settings()
-    if (!options.enabled || !options['kino.watch']) return false
+    if (!options.enabled || !sites.some((site) => options[site])) return false
     await scheduleRetry()
     let retry = false
     let changed = 0
@@ -118,7 +138,7 @@ export default defineBackground(() => {
       for (const job of jobs) {
         if (wordRevision !== revision) break
         const input = { kind: 'word' as const, language: job.language, text: job.word }
-        const result = await translator.translate(input, options, inPlayer())
+        const result = await translator.translate(input, options, forQueue(options))
         if (wordRevision !== revision) break
         if ('error' in result) {
           retry ||= transient(result.error)
@@ -126,7 +146,10 @@ export default defineBackground(() => {
           if (++changed % 10 === 0) await notifyWords()
         }
         // Give interactive lookups priority and avoid bursts on remote services.
-        if ('error' in result || (!result.cached && !['openRussian', 'freedict'].includes(result.provider))) {
+        if (
+          'error' in result ||
+          (!result.cached && !['openRussian', 'freedict'].includes(result.provider))
+        ) {
           await new Promise((resolve) => setTimeout(resolve, 200))
         }
       }
@@ -160,18 +183,13 @@ export default defineBackground(() => {
         path: toolbarIcon(typeof newValue === 'boolean' ? newValue : defaults.enabled),
       })
     }
-    if (
-      [
-        'enabled',
-        'kino.watch',
-        'translator',
-        'autoFallback',
-        'fallbackTranslator',
-        'myMemoryFallback',
-      ].some((k) => k in changes)
-    ) {
+    const reset = ['enabled', 'translator', 'autoFallback', 'fallbackTranslator', 'myMemoryFallback'].some(
+      (key) => key in changes,
+    )
+    if (reset || sites.some((site) => site in changes)) {
+      // Changing one site's switch must not cancel lookups in the other.
       wordRevision++
-      void translator.invalidate()
+      if (reset) void translator.invalidate()
       runQueue()
     } else if (changes.wordTranslator || changes.microsoftRegion) {
       wordRevision++
@@ -221,8 +239,8 @@ export default defineBackground(() => {
     return { status: await vault.status() }
   }
 
-  async function manageMarks(message: unknown) {
-    const request = parseMarkRequest(message)
+  async function manageMarks(message: unknown, site: Site) {
+    const request = parseMarkRequest(message, site)
     if (!request) return { error: true }
     if (request.type === 'marks:read') {
       return { marks: await library.readMarks(request.language, request.words) }
@@ -249,14 +267,15 @@ export default defineBackground(() => {
       manage(message).then(reply, () => reply({ error: 'storage' }))
       return true
     }
-    if (!sender.tab || new URL(sender.url).origin !== 'https://kino.watch') return
+    const site = siteForUrl(sender.url)
+    if (!site || !sender.tab || (sender.frameId !== undefined && sender.frameId !== 0)) return
     if (message.type === 'marks:retry') {
       runWords()
       reply({ ok: true })
       return true
     }
     if (message.type.startsWith('marks:')) {
-      manageMarks(message).then(reply, () => reply({ error: true }))
+      manageMarks(message, site).then(reply, () => reply({ error: true }))
       return true
     }
     if (sender.tab.id === undefined || !sender.documentId) return
@@ -269,8 +288,9 @@ export default defineBackground(() => {
       return true
     }
     const player = { tabId: sender.tab.id, documentId: sender.documentId }
+    const rememberPlayer = () => chrome.storage.session.set({ [playerKey(site)]: player })
     if (message.type === 'luma:local-ready') {
-      chrome.storage.session.set({ localPlayer: player }).then(
+      rememberPlayer().then(
         () => {
           runQueue()
           reply(true)
@@ -283,18 +303,19 @@ export default defineBackground(() => {
     if ((message.type === 'luma:translate' || more) && isInput(message.input)) {
       const input = message.input
       settings()
-        .then((options) =>
-          translator.translate(
+        .then((options) => {
+          if (!options[site]) return { error: 'disabled' as const }
+          return translator.translate(
             input,
             more ? { ...options, wordTranslator: 'freeDictionary' } : options,
             inPlayer(player),
             more,
-          ),
-        )
+          )
+        })
         .then(reply, () => reply({ error: 'storage' }))
       return true
     }
-    if (!isLibraryRequest(message)) return
+    if (!isLibraryRequest(message, site)) return
     const { videoId } = message
     const result =
       message.type === 'phrases:list'
@@ -304,7 +325,7 @@ export default defineBackground(() => {
       (phrases) => {
         reply({ phrases })
         if (message.type === 'phrases:toggle') {
-          void chrome.storage.session.set({ localPlayer: player }).then(runPhrases, runPhrases)
+          void rememberPlayer().then(runPhrases, runPhrases)
         }
       },
       () => reply({ error: true }),
