@@ -2,19 +2,106 @@ import 'fake-indexeddb/auto'
 import { it, expect, vi } from 'vitest'
 import { createTranslator } from '../src/translation/translator'
 import { createLibrary } from '../src/library/phrases'
-import { defaults } from '../src/library/settings'
+import { defaults, fallbackFor } from '../src/library/settings'
 
 const line = { kind: 'line' as const, language: 'eng', text: 'This is a test.' }
 function setup() {
   const library = createLibrary(crypto.randomUUID())
   const http = vi.fn<typeof fetch>()
   const vault = {
-    get: async (provider: string) => (provider === 'deepl' ? 'test:fx' : 'demo-key'),
+    get: async (provider: string) =>
+      ({ deepl: 'test:fx', google: 'demo-key', yandex: 'demo-yandex' })[provider],
     status: async () => ({ configured: true, unlocked: true }),
   }
   const engine = createTranslator(library, vault, http)
   return { library, http, vault, engine }
 }
+
+const yandex = { ...defaults, translator: 'yandex' as const }
+
+it('uses the service account API key for Yandex Translate v2 and caches plain text independently', async () => {
+  const { engine, http, library } = setup()
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Текст &amp; тест' }] }))
+  const reply = await engine.translate(line, yandex)
+  expect(reply).toEqual({ text: 'Текст &amp; тест', provider: 'yandex', cached: false })
+  const [url, opts] = http.mock.calls[0]!
+  expect(url).toBe('https://translate.api.cloud.yandex.net/translate/v2/translate')
+  expect(opts).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error' })
+  const headers = new Headers(opts?.headers)
+  expect(headers.get('Authorization')).toBe('Api-Key demo-yandex')
+  expect(headers.has('X-Goog-Api-Key')).toBe(false)
+  expect(JSON.parse(String(opts?.body))).toEqual({
+    sourceLanguageCode: 'en',
+    targetLanguageCode: 'ru',
+    texts: [line.text],
+    format: 'PLAIN_TEXT',
+  })
+  expect(await engine.translate(line, yandex)).toEqual({ ...reply, cached: true })
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Другой перевод' }] }))
+  expect(await engine.translate(line, defaults)).toMatchObject({ provider: 'deepl', cached: false })
+  expect(http).toHaveBeenCalledTimes(2)
+  library.close()
+})
+
+it('keeps Yandex requests within the 10,000 character limit for long cues', async () => {
+  const { engine, http, library } = setup()
+  const text = 'я'.repeat(8000) + '\n' + 'а'.repeat(7999)
+  http.mockImplementation(async (_, init) => {
+    const body = JSON.parse(String(init?.body))
+    expect(body.sourceLanguageCode).toBe('ru')
+    expect(body.targetLanguageCode).toBe('en')
+    expect(body.texts.join('').length).toBeLessThanOrEqual(10_000)
+    return Response.json({ translations: [{ text: body.texts[0] }] })
+  })
+  expect(await engine.translate({ ...line, text, language: 'rus' }, yandex)).toMatchObject({ text })
+  expect(http).toHaveBeenCalledTimes(2)
+  library.close()
+})
+
+it('uses only the selected backup and keeps the previous DeepL/Google defaults', async () => {
+  const { engine, http, library } = setup()
+  expect(fallbackFor(defaults)).toBe('google')
+  expect(fallbackFor({ ...defaults, translator: 'google' })).toBe('deepl')
+  http.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  expect(await engine.translate(line, yandex)).toEqual({ error: 'denied' })
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Резерв' }] }))
+  expect(
+    await engine.translate(line, { ...yandex, autoFallback: true, fallbackTranslator: 'deepl' }),
+  ).toMatchObject({ provider: 'deepl', text: 'Резерв' })
+  expect(http.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
+    'translate.api.cloud.yandex.net',
+    'api-free.deepl.com',
+  ])
+  library.close()
+})
+
+it('checks Yandex access without cache or fallback and clears a denial after the role is granted', async () => {
+  const { engine, http, library } = setup()
+  const word = { kind: 'word' as const, language: 'en', text: 'hello' }
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'привет' }] }))
+  await engine.translate(word, yandex)
+  http.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  expect(await engine.translate(line, yandex)).toEqual({ error: 'denied' })
+  http.mockResolvedValueOnce(new Response(null, { status: 401 }))
+  expect(await engine.testYandex()).toEqual({ error: 'denied' })
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'тестовый ответ' }] }))
+  expect(await engine.testYandex()).toEqual({ ok: true })
+  expect(await engine.translate(word, yandex)).toMatchObject({ cached: true, text: 'привет' })
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Доступ восстановлен' }] }))
+  expect(await engine.translate(line, yandex)).toMatchObject({ text: 'Доступ восстановлен' })
+  expect(http).toHaveBeenCalledTimes(5)
+  library.close()
+})
+
+it('does not send anything to Yandex without a saved key or accept empty results', async () => {
+  const { engine, vault, http, library } = setup()
+  vi.spyOn(vault, 'get').mockResolvedValueOnce(undefined)
+  expect(await engine.testYandex()).toEqual({ error: 'missing-key' })
+  expect(http).not.toHaveBeenCalled()
+  http.mockResolvedValueOnce(Response.json({ translations: [] }))
+  expect(await engine.testYandex()).toEqual({ error: 'temporary' })
+  library.close()
+})
 it('DeepL Free uses a private POST and shares a translation across repeated requests', async () => {
   const { engine, http, library } = setup()
   http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Это тест.' }] }))

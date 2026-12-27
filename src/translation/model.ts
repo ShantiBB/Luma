@@ -1,4 +1,5 @@
-export type Provider = 'deepl' | 'google'
+export const providers = ['deepl', 'google', 'yandex'] as const
+export type Provider = (typeof providers)[number]
 export type Input = { kind: 'word' | 'line'; language: string; text: string }
 export type Failure =
   | 'missing-key'

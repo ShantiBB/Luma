@@ -1,6 +1,6 @@
 import type { createLibrary } from '../library/phrases'
-import type { Settings } from '../library/settings'
-import { direction, isInput, type Failure, type Input, type Provider, type Result } from './model'
+import { fallbackFor, type Settings } from '../library/settings'
+import { providers, direction, isInput, type Failure, type Input, type Provider, type Result } from './model'
 import { requestTranslation } from './providers'
 
 interface Keys {
@@ -18,6 +18,11 @@ export function createTranslator(
   const flights = new Map<string, Promise<Result>>()
   const cooldowns = new Map<Provider, Cooldown>()
   let lifetime = new AbortController()
+
+  async function clearCooldown(provider: Provider) {
+    cooldowns.delete(provider)
+    await state?.remove('luma.retry.' + provider)
+  }
 
   function lookup(input: Input, provider: Provider, signal: AbortSignal): Promise<Result> {
     const pair = direction(input.language)!
@@ -60,10 +65,7 @@ export function createTranslator(
         }
         return { error: result.error }
       }
-      if (until) {
-        cooldowns.delete(provider)
-        await state?.remove(stateKey)
-      }
+      if (until) await clearCooldown(provider)
       await library.cache(id, result.text)
       return { text: result.text, provider, cached: false }
     }
@@ -80,9 +82,28 @@ export function createTranslator(
       lifetime = new AbortController()
       flights.clear()
       if (clearCooldowns) {
-        cooldowns.clear()
-        await state?.remove(['luma.retry.deepl', 'luma.retry.google'])
+        for (const provider of providers) cooldowns.delete(provider)
+        await state?.remove(providers.map((provider) => 'luma.retry.' + provider))
       }
+    },
+    // The explicit popup check must exercise this key, even after a permission change.
+    async testYandex(): Promise<{ ok: true } | { error: Failure }> {
+      const signal = lifetime.signal
+      const key = await vault.get('yandex')
+      if (!key) return { error: 'missing-key' }
+      if (signal.aborted) return { error: 'disabled' }
+      const result = await requestTranslation(
+        'yandex',
+        key,
+        'hello',
+        { source: 'en', target: 'ru' },
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        http,
+      )
+      if (signal.aborted) return { error: 'disabled' }
+      if ('error' in result) return { error: result.error }
+      await clearCooldown('yandex')
+      return { ok: true }
     },
     async translate(input: Input, settings: Settings): Promise<Result> {
       if (!settings.enabled || !settings['kino.watch']) return { error: 'disabled' }
@@ -91,7 +112,7 @@ export function createTranslator(
         const signal = lifetime.signal
         const primary = await lookup(input, settings.translator, signal)
         if (!('error' in primary) || signal.aborted || !settings.autoFallback) return primary
-        const other = settings.translator === 'google' ? 'deepl' : 'google'
+        const other = fallbackFor(settings)
         const secondary = await lookup(input, other, signal)
         if ('error' in secondary && (secondary.error === 'missing-key' || secondary.error === 'locked'))
           return primary

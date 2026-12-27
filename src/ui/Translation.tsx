@@ -79,6 +79,7 @@ function WebLinks({ text, language }: { text: string; language: string }) {
   if (!pair) return null
   const { source, target } = pair
   const google = new URLSearchParams({ sl: source, tl: target, text, op: 'translate' })
+  const yandex = new URLSearchParams({ source_lang: source, target_lang: target, text })
   const deep = encodeURIComponent(text.replaceAll('\\', '\\\\').replaceAll('/', '\\/'))
   return (
     <div className="luma-links" aria-label={copy.manual}>
@@ -91,6 +92,9 @@ function WebLinks({ text, language }: { text: string; language: string }) {
       </a>
       <a target="_blank" rel="noopener noreferrer" href={`https://translate.google.com/?${google}`}>
         Google Translate ↗
+      </a>
+      <a target="_blank" rel="noopener noreferrer" href={`https://translate.yandex.ru/?${yandex}`}>
+        {locale === 'ru' ? 'Яндекс' : 'Yandex'} ↗
       </a>
     </div>
   )

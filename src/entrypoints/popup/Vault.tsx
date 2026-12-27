@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Settings } from '../../library/settings'
 import { translationLabels as t } from '../../locales'
 
-type Status = { configured: boolean; unlocked: boolean; deepl: boolean; google: boolean }
+type Status = { configured: boolean; unlocked: boolean; deepl: boolean; google: boolean; yandex?: boolean }
 type Command =
   | { type: 'vault:status' | 'vault:lock' | 'vault:reset' | 'vault:clear-cache' }
   | { type: 'vault:unlock'; password: string }

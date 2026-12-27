@@ -12,6 +12,10 @@ export default defineConfig({
     action: { default_icon: toolbarIcon(true) },
     description: 'Интерактивные субтитры, умная пауза и повтор реплик на kino.watch.',
     permissions: ['storage', 'alarms'],
-    host_permissions: ['https://api-free.deepl.com/*', 'https://translation.googleapis.com/*'],
+    host_permissions: [
+      'https://api-free.deepl.com/*',
+      'https://translation.googleapis.com/*',
+      'https://translate.api.cloud.yandex.net/*',
+    ],
   },
 })
