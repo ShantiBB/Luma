@@ -1,0 +1,21 @@
+Luma English frequency index
+
+The index is licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+FrequencyWords by Hermit Dave, English list from the 2018 OpenSubtitles corpus
+https://github.com/hermitdave/FrequencyWords
+https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt
+https://opus.nlpl.eu/OpenSubtitles2018.php
+https://www.opensubtitles.org/
+
+Parts of speech from FreeDict + WikDict, English-Russian, 2026.12.07
+Copyright (C) 2002-2026 Wiktionary contributors, 2014-2026 Karl Bartel (WikDict).
+https://freedict.org/downloads/ | https://www.wikdict.com/
+Based on Wiktionary via DBnary. See the page history of each headword at
+https://en.wiktionary.org/ for authors.
+https://download.freedict.org/dictionaries/eng-rus/2026.12.07/freedict-eng-rus-2026.12.07.src.tar.xz
+
+Luma filters the English tokens, groups inflected forms using parts of
+speech and irregular forms, and ranks the groups by total occurrences.
+The build script is tools/build-english-frequency.mjs.
