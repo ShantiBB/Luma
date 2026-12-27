@@ -1,14 +1,8 @@
 import { decodeEntities } from '../subtitles/timeline'
 import type { Direction, Failure } from './model'
+import { retryAfter } from './retry'
 
 type Translation = { text: string } | { error: Failure; wait?: number }
-
-function retryAfter(response: Response, fallback: number) {
-  const raw = response.headers.get('Retry-After')
-  if (!raw) return fallback
-  const delay = /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - Date.now()
-  return Number.isFinite(delay) && delay > 0 ? delay : fallback
-}
 
 export async function requestMyMemory(
   text: string,
@@ -53,7 +47,7 @@ export async function requestMyMemory(
   const status = response.ok ? json?.responseStatus : response.status
   if (status === 429 || status === '429') return { error: 'rate', wait: retryAfter(response, 60_000) }
   if ([401, '401', 403, '403'].includes(status)) return { error: 'denied', wait: 300_000 }
-  if (status !== 200 && status !== '200') return { error: 'temporary', wait: 300_000 }
+  if (status !== 200 && status !== '200') return { error: 'temporary', wait: retryAfter(response, 300_000) }
   const serviceError =
     /^(?:mymemory error|invalid (?:source|target) language|no translation found|query length limit exceeded)\b/i
   const markup = /<(?:!doctype|html|head|body|script|iframe)\b/i

@@ -19,6 +19,86 @@ function setup() {
 
 const yandex = { ...defaults, translator: 'yandex' as const, wordTranslator: 'yandex' as const }
 
+it('reads both caches offline without spending quota and resumes with the primary when online', async () => {
+  const { engine, http, library } = setup()
+  const options = { ...defaults, autoFallback: true }
+  const connection = { onLine: false }
+  vi.stubGlobal('navigator', connection)
+  try {
+    await library.cache(JSON.stringify(['google', 'en', 'ru', 'line', line.text]), 'Из кеша')
+    expect(await engine.translate(line, options)).toMatchObject({ cached: true, text: 'Из кеша' })
+    expect(await engine.translate({ ...line, text: 'New' }, options)).toEqual({ error: 'offline' })
+    expect(http).not.toHaveBeenCalled()
+    expect(await library.reserveGoogle(450_000)).toBe(true)
+    connection.onLine = true
+    http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Снова работает' }] }))
+    expect(await engine.translate(line, options)).toMatchObject({ provider: 'deepl', cached: false })
+    expect(http).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+    library.close()
+  }
+})
+
+it('waits for the quota reset supplied by the service before trying the primary again', async () => {
+  const { engine, http, library } = setup()
+  const reset = Date.parse('2026-01-03T08:00:00Z')
+  const now = vi.spyOn(Date, 'now').mockReturnValue(reset - 5000)
+  try {
+    http.mockResolvedValueOnce(new Response(null, {
+      status: 456,
+      headers: { 'Retry-After': new Date(reset).toUTCString() },
+    }))
+    expect(await engine.translate(line, defaults)).toEqual({ error: 'quota' })
+    now.mockReturnValue(reset - 1)
+    expect(await engine.translate(line, defaults)).toEqual({ error: 'quota' })
+    expect(http).toHaveBeenCalledOnce()
+    now.mockReturnValue(reset)
+    http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Работает' }] }))
+    expect(await engine.translate(line, defaults)).toMatchObject({ provider: 'deepl', cached: false })
+    expect(http).toHaveBeenCalledTimes(2)
+  } finally {
+    now.mockRestore()
+    library.close()
+  }
+})
+
+it('distinguishes Google quota and rate 403s from a rejected key and retries at Pacific midnight', async () => {
+  const { engine, http, library } = setup()
+  const reset = Date.parse('2026-07-12T07:00:00Z')
+  const options = { ...defaults, translator: 'google' as const }
+  const now = vi.spyOn(Date, 'now').mockReturnValue(reset - 5000)
+  try {
+    http.mockResolvedValueOnce(Response.json({ error: { message: 'Daily Limit Exceeded' } }, { status: 403 }))
+    expect(await engine.translate(line, options)).toEqual({ error: 'quota' })
+    now.mockReturnValue(reset - 1)
+    expect(await engine.translate(line, options)).toEqual({ error: 'quota' })
+    now.mockReturnValue(reset)
+    http.mockResolvedValueOnce(Response.json({ error: { message: 'User Rate Limit Exceeded' } }, {
+      status: 403,
+      headers: { 'X-RateLimit-Reset': String(reset / 1000 + 2) },
+    }))
+    expect(await engine.translate(line, options)).toEqual({ error: 'rate' })
+    now.mockReturnValue(reset + 2000)
+    http.mockResolvedValueOnce(Response.json({ data: { translations: [{ translatedText: 'Снова работает' }] } }))
+    expect(await engine.translate(line, options)).toMatchObject({ provider: 'google', cached: false })
+    expect(http).toHaveBeenCalledTimes(3)
+  } finally {
+    now.mockRestore()
+    library.close()
+  }
+})
+
+it('does not send more text to a network provider after a transport failure', async () => {
+  const { engine, http, library } = setup()
+  const options = { ...defaults, autoFallback: true }
+  http.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  expect(await engine.translate(line, options)).toEqual({ error: 'offline' })
+  expect(await engine.translate({ ...line, text: 'Next' }, options)).toEqual({ error: 'offline' })
+  expect(http).toHaveBeenCalledOnce()
+  library.close()
+})
+
 it('allows local translation as primary or fallback with saved API keys', async () => {
   const { engine, http, library } = setup()
   const local = vi.fn(async () => ({ text: 'Local' }))

@@ -165,6 +165,10 @@ export default defineBackground(() => {
     runPhrases()
     runWords()
   }
+  globalThis.addEventListener?.('online', () => {
+    translator.online()
+    runQueue()
+  })
   async function start() {
     runQueue()
     const { enabled, wordTranslator } = await settings()

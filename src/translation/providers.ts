@@ -1,5 +1,6 @@
 import type { Direction, Failure, Provider } from './model'
 import { decodeEntities } from '../subtitles/timeline'
+import { retryAfter } from './retry'
 
 type ResponseData = { text: string } | { error: Failure; wait?: number }
 
@@ -23,21 +24,34 @@ function splitYandexCue(text: string) {
   return { left, right, gap: text.slice(left.length, text.length - right.length) }
 }
 
-async function failure(response: Response): Promise<ResponseData> {
+// https://docs.cloud.google.com/translate/quotas — a day may be 23 or 25 hours.
+function untilPacificMidnight() {
+  const pacific = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23',
+  })
+  const now = Date.now()
+  const hour = 3_600_000
+  let next = now - (now % hour) + hour
+  while (pacific.format(next) !== '00') next += hour
+  return next - now
+}
+
+async function failure(response: Response, provider: Provider): Promise<ResponseData> {
   const { status } = response
-  const reason = await response
-    .json()
-    .then((json) => json?.error?.errors?.[0]?.reason)
-    .catch(() => null)
-  if (status === 456 || reason === 'dailyLimitExceeded' || reason === 'quotaExceeded')
-    return { error: 'quota', wait: 24 * 60 * 60 * 1000 }
-  if (status === 429 || reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded') {
-    const raw = response.headers.get('Retry-After')
-    const delay = !raw ? NaN : /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - Date.now()
-    return { error: 'rate', wait: Number.isFinite(delay) && delay > 0 ? delay : 60_000 }
+  const json = await response.json().catch(() => null)
+  const reason = json?.error?.errors?.[0]?.reason
+  const message = json?.error?.message ?? json?.message
+  if (status === 456 || reason === 'dailyLimitExceeded' || reason === 'quotaExceeded' ||
+      /daily limit exceeded|quota (?:limit )?exceeded/i.test(message)) {
+    const reset = provider === 'google' ? untilPacificMidnight() : 86_400_000
+    return { error: 'quota', wait: retryAfter(response, reset) }
+  }
+  if (status === 429 || reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded' ||
+      /rate limit exceeded/i.test(message)) {
+    return { error: 'rate', wait: retryAfter(response, 60_000) }
   }
   if (status === 401 || status === 403 || reason === 'keyInvalid') return { error: 'denied', wait: 1e15 }
-  return { error: 'temporary', wait: 300_000 }
+  return { error: 'temporary', wait: retryAfter(response, 300_000) }
 }
 
 export async function requestTranslation(
@@ -92,7 +106,7 @@ export async function requestTranslation(
       redirect: 'error',
       referrerPolicy: 'no-referrer',
     })
-    if (!response.ok) return failure(response)
+    if (!response.ok) return failure(response, provider)
     const json = await response.json().catch(() => null)
     const result =
       provider === 'google' ? json?.data?.translations?.[0]?.translatedText : json?.translations?.[0]?.text

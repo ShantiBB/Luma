@@ -1,5 +1,6 @@
 import { wordKey } from '../library/marks'
 import { cleanMeaning } from './meaning'
+import { retryAfter } from './retry'
 import type { Direction, Entry, Failure } from './model'
 
 type Reply = { entry: Entry } | { error: Failure; wait?: number }
@@ -37,9 +38,9 @@ export async function microsoftEntry(
   } catch {
     return { error: signal.aborted ? 'temporary' : 'offline' }
   }
-  if (response.status === 401 || response.status === 403) return { error: 'denied' }
-  if (response.status === 429) return { error: 'rate', wait: 60_000 }
-  if (!response.ok) return { error: 'temporary', wait: 60_000 }
+  if (response.status === 401 || response.status === 403) return { error: 'denied', wait: 1e15 }
+  if (response.status === 429) return { error: 'rate', wait: retryAfter(response, 60_000) }
+  if (!response.ok) return { error: 'temporary', wait: retryAfter(response, 300_000) }
   const data = await response.json().catch(() => null)
   if (!Array.isArray(data?.[0]?.translations)) return { error: 'temporary' }
   const meanings = list(data[0].translations)
@@ -116,13 +117,12 @@ export async function requestEntry(
   }
   if (response.status === 404) return { error: 'no-entry' }
   if (response.status === 429) {
-    const seconds = Number(response.headers.get('Retry-After'))
     return {
       error: 'rate',
-      wait: seconds > 0 ? seconds * 1000 : 3_600_000 - (Date.now() % 3_600_000),
+      wait: retryAfter(response, 3_600_000 - (Date.now() % 3_600_000)),
     }
   }
-  if (!response.ok) return { error: 'temporary', wait: 60_000 }
+  if (!response.ok) return { error: 'temporary', wait: retryAfter(response, 300_000) }
   const data = await response.json().catch(() => null)
   if (!Array.isArray(data?.entries)) return { error: 'temporary' }
   const unique = new Map<string, string>()

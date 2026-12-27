@@ -40,6 +40,17 @@ export function createTranslator(
   const misses = new Set<string>()
   const cooldowns = new Map<Source, Cooldown>()
   let lifetime = new AbortController()
+  let unreachableUntil = 0
+
+  function offline() {
+    // A transport failure can precede Chrome's offline event. Once Chrome has
+    // observed the outage, trust its next online indication immediately.
+    if (globalThis.navigator?.onLine === false) {
+      unreachableUntil = 0
+      return true
+    }
+    return Date.now() < unreachableUntil
+  }
 
   async function clearCooldown(provider: Source) {
     cooldowns.delete(provider)
@@ -92,8 +103,11 @@ export function createTranslator(
               : await requestTranslation(provider, key, text, pair, timeout, http)
       if (signal.aborted) return { error: 'disabled' }
       if ('error' in result) {
-        if (result.wait) {
-          const entry = { error: result.error, until: Date.now() + result.wait }
+        if (result.error === 'offline' && globalThis.navigator?.onLine !== false)
+          unreachableUntil = Date.now() + 300_000
+        const wait = result.wait ?? (result.error === 'temporary' ? 300_000 : 0)
+        if (wait) {
+          const entry = { error: result.error, until: Date.now() + wait }
           cooldowns.set(provider, entry)
           await state?.set({ [stateKey]: entry })
         }
@@ -117,6 +131,7 @@ export function createTranslator(
         const entry: Entry = JSON.parse(cached)
         return { text: entry.meanings[0]!, entry, provider, cached: true }
       }
+      if (offline()) return { error: 'offline' }
       const result = provider === 'chrome' ? await local(text, pair) : await remote(provider, text)
       if (signal.aborted) return { error: 'disabled' }
       if ('error' in result) {
@@ -141,6 +156,9 @@ export function createTranslator(
   }
 
   return {
+    online() {
+      unreachableUntil = 0
+    },
     async invalidate(clearCooldowns = false) {
       lifetime.abort()
       lifetime = new AbortController()
@@ -154,6 +172,7 @@ export function createTranslator(
     // The explicit popup check must exercise this key, even after a permission change.
     async testYandex(): Promise<{ ok: true } | { error: Failure }> {
       const signal = lifetime.signal
+      if (offline()) return { error: 'offline' }
       const key = await vault.get('yandex')
       if (!key) return { error: 'missing-key' }
       if (signal.aborted) return { error: 'disabled' }
@@ -207,7 +226,7 @@ export function createTranslator(
         }
         const primary = await lookup(input, options.translator, signal, local)
         if (!('error' in primary) || signal.aborted || !options.autoFallback) return primary
-        if (options.translator === 'chrome' && !['chrome-unavailable', 'temporary'].includes(primary.error))
+        if (options.translator === 'chrome' && !['chrome-unavailable', 'temporary', 'offline'].includes(primary.error))
           return primary
         const secondary = await lookup(input, fallbackFor(options), signal, local)
         if ('error' in secondary && secondary.error === 'missing-key') return primary
