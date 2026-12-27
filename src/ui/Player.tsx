@@ -21,6 +21,8 @@ export function Player({ session, setCaptions }: Props) {
   )
   const cue = active[0]
   const text = captionText(active)
+  // Only translation settings should invalidate lookahead after a failed lookup.
+  const translationKey = lookupId({ kind: 'line', text: '', language }, settings)
   useEffect(() => {
     if (!settings.dualSubtitles || !language || !rows.length) return
     let cancelled = false
@@ -39,7 +41,7 @@ export function Player({ session, setCaptions }: Props) {
     return () => {
       cancelled = true
     }
-  }, [session, active, text, rows, panelCue, language, settings])
+  }, [session, active, text, rows, panelCue, language, settings.dualSubtitles, translationKey])
   const saved = !!cue && phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)
   const label = saved ? t.removePhrase : t.savePhrase
   useLayoutEffect(() => {

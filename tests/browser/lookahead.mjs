@@ -146,6 +146,28 @@ try {
   await expectFetches()
   assert.deepEqual(errors, [])
   console.log('PASS  an in-flight reply cannot restart lookahead after dual subtitles are disabled')
+
+  await worker.evaluate(() => {
+    self.requests = []
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message.type === 'luma:translate') self.requests.push(message.input.text)
+    })
+    self.fetch = async () => {
+      throw new TypeError('offline')
+    }
+  })
+  await seek(8)
+  await dual(true)
+  await translation.locator('.luma-failure').waitFor()
+  const requested = await worker.evaluate(() => self.requests)
+  assert.deepEqual(requested, [cues[8].text])
+  await worker.evaluate(() => chrome.storage.local.set({ uiLanguage: 'ru' }))
+  await host.locator('[data-replay][aria-label="Повторить фразу"]').waitFor({ state: 'attached' })
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  assert.deepEqual(await worker.evaluate(() => self.requests), requested)
+  console.log('PASS  changing UI language does not retry failed subtitle translations')
 } finally {
   await context?.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })
