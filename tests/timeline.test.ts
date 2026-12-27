@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Timeline } from '../src/subtitles/timeline'
+import { Timeline, upcomingLines } from '../src/subtitles/timeline'
 
 describe('Timeline', () => {
   it('rounds player seconds to milliseconds and orders late segments by start time', () => {
@@ -56,6 +56,41 @@ describe('Timeline', () => {
     track.merge([{ startTime: 1, endTime: 2, text: 'New' }])
     expect(track.activeAt(1500).map((cue) => cue.text)).toEqual(['Current', 'New'])
     expect(track.activeAt(2000)).toEqual(current)
+  })
+
+  it('finds the last visible line in gaps even after a backward seek or a late segment', () => {
+    const track = new Timeline()
+    track.merge([
+      { startTime: 1, endTime: 4, text: 'Long' },
+      { startTime: 2, endTime: 3, text: 'Short' },
+      { startTime: 6, endTime: 7, text: 'Next' },
+    ])
+    expect(track.at(999).latest).toBeUndefined()
+    expect(track.at(4000).active).toEqual([])
+    expect(track.at(4000).latest?.text).toBe('Long')
+    expect(track.at(8000).latest?.text).toBe('Next')
+    expect(track.at(5500).latest?.text).toBe('Long')
+    track.merge([{ startTime: 4.5, endTime: 5, text: 'Late' }])
+    expect(track.at(5500).latest?.text).toBe('Late')
+    track.reset()
+    expect(track.at(5500).latest).toBeUndefined()
+  })
+
+  it('prepares the next three captions exactly as the overlay will show them', () => {
+    const track = new Timeline()
+    track.merge([
+      { startTime: 1, endTime: 5, text: 'First' },
+      { startTime: 2, endTime: 3, text: 'Second' },
+      { startTime: 2, endTime: 3, text: 'Third' },
+      { startTime: 3, endTime: null, text: 'No end' },
+      { startTime: 6, endTime: 7, text: 'Last' },
+    ])
+    const next = (ms: number) => upcomingLines(track.cues, ms, track.activeAt(ms), 3)
+    expect(next(0)).toEqual(['First', 'First\nSecond\nThird', 'First'])
+    expect(next(1000)).toEqual(['First\nSecond\nThird', 'First', 'Last'])
+    expect(next(2500)).toEqual(['First', 'Last'])
+    expect(next(5000)).toEqual(['Last'])
+    expect(next(6000)).toEqual([])
   })
 
   it('steps between distinct starts and selects the nearest phrase on each side of a gap', () => {

@@ -3,6 +3,7 @@ export type Cue = { startMs: number; endMs: number | null; text: string }
 
 type Frame = {
   active: readonly Cue[]
+  latest: Cue | undefined
   previous: number | undefined
   next: number | undefined
 }
@@ -40,7 +41,7 @@ export function decodeEntities(text: string): string {
 export class Timeline {
   private rows: Cue[] = []
   private readonly seen = new Set<string>()
-  private latestEnds: number[] = []
+  private latestByEnd: (Cue | undefined)[] = []
   private cached?: Frame & { from: number; until: number }
 
   get cues(): readonly Cue[] {
@@ -49,7 +50,7 @@ export class Timeline {
 
   reset(): void {
     this.rows = []
-    this.latestEnds = []
+    this.latestByEnd = []
     this.seen.clear()
     this.cached = undefined
   }
@@ -71,10 +72,12 @@ export class Timeline {
     if (!added.length) return false
     this.cached = undefined
     this.rows = this.rows.concat(added).sort((a, b) => a.startMs - b.startMs)
-    let latestEnd = -Infinity
-    this.latestEnds = this.rows.map(({ endMs }) => {
-      if (endMs !== null) latestEnd = Math.max(latestEnd, endMs)
-      return latestEnd
+    // Keep the cue itself so a seek into silence can find the last speaker,
+    // even when a short cue started and ended inside a longer one.
+    let latest: Cue | undefined
+    this.latestByEnd = this.rows.map((cue) => {
+      if (cue.endMs !== null && cue.endMs >= (latest?.endMs ?? -Infinity)) latest = cue
+      return latest
     })
     return true
   }
@@ -91,7 +94,7 @@ export class Timeline {
     const future = firstAfter(this.rows.length, (i) => this.rows[i]!.startMs, positionMs)
     const next = this.rows[future]?.startMs
     // Search prefix maxima so that long cues survive shorter, nested cues.
-    const first = firstAfter(future, (i) => this.latestEnds[i]!, positionMs)
+    const first = firstAfter(future, (i) => this.latestByEnd[i]?.endMs ?? -Infinity, positionMs)
     const active: Cue[] = []
     let until = next ?? Infinity
     for (let i = first; i < future; i++) {
@@ -111,9 +114,39 @@ export class Timeline {
       if (current !== active.at(-1)?.startMs) until = Math.min(until, current + 1)
     }
     const previous = this.rows[previousIndex]?.startMs
-    this.cached = { from: positionMs, until, active, previous, next }
+    this.cached = { from: positionMs, until, active, latest: this.latestByEnd[future - 1], previous, next }
     return this.cached
   }
+}
+
+export function captionText(active: readonly Cue[]) {
+  return active.map((cue) => cue.text).join('\n')
+}
+
+// Predict the next captions as displayed, including simultaneous speakers
+// and the remaining line when one speaker finishes before the other.
+export function upcomingLines(
+  rows: readonly Cue[],
+  positionMs: number,
+  active: readonly Cue[],
+  limit: number,
+) {
+  let index = firstAfter(rows.length, (i) => rows[i]!.startMs, positionMs)
+  let visible = active.slice()
+  const lines: string[] = []
+  while (lines.length < limit) {
+    while (rows[index]?.endMs === null) index++
+    let change = rows[index]?.startMs ?? Infinity
+    for (const cue of visible) change = Math.min(change, cue.endMs ?? Infinity)
+    if (change === Infinity) break
+    visible = visible.filter((cue) => cue.endMs !== null && cue.endMs > change)
+    while (rows[index]?.startMs === change) {
+      const cue = rows[index++]!
+      if (cue.endMs !== null) visible.push(cue)
+    }
+    if (visible.length) lines.push(captionText(visible))
+  }
+  return lines
 }
 
 function firstAfter(length: number, timeAt: (i: number) => number, position: number) {
