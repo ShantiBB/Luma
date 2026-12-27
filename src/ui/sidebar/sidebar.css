@@ -235,7 +235,7 @@
   opacity: 1;
 }
 .luma-panel .panel-line [data-panel-play] {
-  color: var(--light);
+  color: light-dark(var(--accent), var(--light));
 }
 .luma-panel .panel-line [data-panel-star] {
   color: light-dark(#996006, #ffcd70);
