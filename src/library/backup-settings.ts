@@ -1,5 +1,9 @@
 import { translators, wordSources } from '../translation/model'
-import { appearanceRanges, defaults, subtitleBackgrounds, subtitleFonts, type Settings } from './settings'
+import {
+  appearanceRanges, defaults, playerDefaults, playerKeys, subtitleBackgrounds, subtitleFonts,
+  type Settings, type SettingsPatch, type SettingsSnapshot,
+} from './settings'
+import { bySite, sites } from './sites'
 
 type PortableKey = Exclude<keyof Settings, 'translationRevision'>
 type Rule = (value: unknown) => boolean
@@ -62,18 +66,37 @@ const rules: Record<PortableKey, Rule> = {
   hoverDelayMs: integer(0, 5000),
 }
 
-export function exportSettings(settings: Settings): Partial<Settings> {
-  const keys = Object.keys(rules) as PortableKey[]
+const portableKeys = Object.keys(rules) as PortableKey[]
+const generalKeys = portableKeys.filter((key) => !Object.hasOwn(playerDefaults, key))
+
+export function exportSettings(settings: Settings, keys: PortableKey[] = portableKeys): Partial<Settings> {
   return Object.fromEntries(keys.map((key) => {
     const value = settings[key]
     return [key, rules[key](value) ? value : defaults[key]]
   }))
 }
 
-export function importSettings(value: unknown): Partial<Settings> {
+export function exportBackupSettings(settings: SettingsSnapshot) {
+  const profiles = bySite((site) => exportSettings({ ...settings, ...settings.profiles?.[site] }, playerKeys))
+  return { ...exportSettings(settings, generalKeys), profiles }
+}
+
+export function importSettings(value: unknown, keys: PortableKey[] = portableKeys): Partial<Settings> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid-backup')
   for (const [key, item] of Object.entries(value)) {
-    if (!Object.hasOwn(rules, key) || !rules[key as PortableKey](item)) throw new Error('invalid-backup')
+    if (!keys.includes(key as PortableKey) || !rules[key as PortableKey](item)) throw new Error('invalid-backup')
   }
   return value
+}
+
+export function importBackupSettings(value: Record<string, unknown>, version: 1 | 2): SettingsPatch {
+  if (version === 1) return importSettings(value)
+  const { profiles, ...general } = value
+  if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles) ||
+      Object.keys(profiles).length !== sites.length) throw new Error('invalid-backup')
+  const saved = profiles as Record<string, unknown>
+  return {
+    ...importSettings(general, generalKeys),
+    profiles: bySite((site) => importSettings(saved[site], playerKeys)),
+  }
 }

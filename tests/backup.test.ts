@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_BACKUP_BYTES, validateBackup } from '../src/library/backup'
 import { createLibrary } from '../src/library/phrases'
-import { defaults } from '../src/library/settings'
+import { defaults, playerDefaults } from '../src/library/settings'
 
 describe('Luma backup', () => {
   const video = 'kino.watch/video'
@@ -39,7 +39,7 @@ describe('Luma backup', () => {
     const file = await source.exportBackup(settings)
     expect(file).not.toMatch(/secret|cached-only|jobId|translationRevision/)
     expect(JSON.parse(file)).toMatchObject({
-      version: 1,
+      version: 2,
       words: [
         { language: 'en', word: 'run', form: 'ran', status: 'known', examples: [example], translation: 'бежать' },
         { language: 'ru', word: 'книга', status: 'learn' },
@@ -148,8 +148,11 @@ describe('Luma backup', () => {
     expect(await target.exportBackup(defaults)).toBe(original)
     const save = vi.fn(async () => {})
     await target.importBackup(file, 'merge', save)
-    const { translationRevision, ...settings } = defaults
-    expect(save).toHaveBeenCalledWith({ ...settings, uiTheme: 'light', 'youtube.com': false })
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      uiTheme: 'light', 'youtube.com': false,
+      profiles: { 'kino.watch': playerDefaults, 'youtube.com': playerDefaults },
+    }))
+    expect(save).toHaveBeenCalledWith(JSON.parse(file).settings)
   })
 
   it('keeps edits and queue cancellations exportable at the maximum valid date', async () => {
@@ -181,12 +184,21 @@ describe('Luma backup', () => {
     const save = vi.fn(async () => {})
     expect(() => validateBackup(file)).not.toThrow()
     expect(() => validateBackup('x'.repeat(MAX_BACKUP_BYTES + 1))).toThrow('backup-too-large')
-    expect(() => validateBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('unsupported-backup-version')
+    expect(() => validateBackup(JSON.stringify({ ...data, version: 3 }))).toThrow('unsupported-backup-version')
+    const profiles = data.settings.profiles
     for (const patch of [
       { format: 'other' },
       { settings: { ...data.settings, apiKey: 'key' } },
       { settings: { ...data.settings, translator: 'other' } },
       { settings: { ...data.settings, subtitleSize: -1 } },
+      { settings: { ...data.settings, subtitleSize: 25 } },
+      { settings: { profiles: { ...profiles, 'other.com': {} } } },
+      { settings: { profiles: { 'kino.watch': {}, 'unknown': {} } } },
+      { settings: { profiles: { ...profiles, 'kino.watch': { enabled: true } } } },
+      { settings: { profiles: { ...profiles, 'youtube.com': { subtitleSize: -1 } } } },
+      { settings: { profiles: { ...profiles, 'youtube.com': { ['__proto__']: {} } } } },
+      { settings: { profiles: { ...profiles, 'kino.watch': { apiKey: 'key' } } } },
+      { version: 1, settings: { profiles } },
       { settings: { ...data.settings, enabled: 'false' } },
       { settings: { ...data.settings, microsoftRegion: { key: 'secret' } } },
       { settings: { ...data.settings, ['__proto__']: {} } },

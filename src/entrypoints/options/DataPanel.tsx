@@ -7,11 +7,11 @@ import { MAX_BACKUP_BYTES, type ImportMode } from '../../library/backup'
 const initial = { words: true, phrases: true, cache: true, queue: true, settings: false, keys: false }
 const ru = {
   stats: 'Во всех видео', words: 'Слова и примеры', phrases: 'Фразы', queue: 'Очередь переводов',
-  settings: 'Настройки расширения', keys: 'API-ключи', cache: 'Кеш переводов',
+  settings: 'Общие настройки и настройки обеих площадок', keys: 'API-ключи', cache: 'Кеш переводов',
   wordCount: 'Слов', phraseCount: 'Фраз', jobCount: 'В очереди', dictionary: 'Словарь', refresh: 'Обновить',
   estimate: 'Объём оценён по размеру записей в UTF-8.',
   backup: 'Резервная копия', export: 'Скачать JSON', import: 'Импортировать',
-  description: 'Слова, примеры, фразы, переводы, очередь и настройки. Ключи и кеш в файл не попадают.',
+  description: 'Слова, примеры, фразы, переводы, очередь, общие настройки и настройки обеих площадок. Ключи и кеш в файл не попадают.',
   restore: 'Восстановление', select: 'Выбрать файл', importSettings: 'Импортировать настройки',
   merge: 'Объединить', replace: 'Заменить', mode: 'Режим импорта',
   mergeHelp: 'Сохраняются более свежие записи. Одинаковые примеры объединяются.',
@@ -29,11 +29,11 @@ const ru = {
 }
 const en: typeof ru = {
   stats: 'Across all videos', words: 'Words and examples', phrases: 'Phrases', queue: 'Translation queue',
-  settings: 'Extension settings', keys: 'API keys', cache: 'Translation cache',
+  settings: 'General settings and both platform profiles', keys: 'API keys', cache: 'Translation cache',
   wordCount: 'Words', phraseCount: 'Phrases', jobCount: 'Queued', dictionary: 'Dictionary', refresh: 'Refresh',
   estimate: 'Sizes are estimated from UTF-8 records.',
   backup: 'Backup', export: 'Download JSON', import: 'Import',
-  description: 'Words, examples, phrases, translations, queue and settings. Keys and cache stay out of the file.',
+  description: 'Words, examples, phrases, translations, queue, general settings and both platform profiles. Keys and cache stay out of the file.',
   restore: 'Restore', select: 'Choose file', importSettings: 'Import settings',
   merge: 'Merge', replace: 'Replace', mode: 'Import mode',
   mergeHelp: 'Keep newer records and combine duplicate examples.',

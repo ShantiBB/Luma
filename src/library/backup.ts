@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie'
-import { exportSettings, importSettings } from './backup-settings'
+import { exportBackupSettings, importBackupSettings } from './backup-settings'
 import {
   exampleKey,
   isQueued,
@@ -13,7 +13,7 @@ import {
   type WordMark,
 } from './data'
 import { parseExample, token } from './marks'
-import type { Settings } from './settings'
+import type { SettingsPatch, SettingsSnapshot } from './settings'
 import { isVideoId } from './sites'
 
 export type ImportMode = 'merge' | 'replace'
@@ -153,13 +153,13 @@ function readBackup(json: string) {
   }
   const data = record(value)
   valid(data.format === 'luma' && Number.isSafeInteger(data.version))
-  if (data.version !== 1) throw new Error('unsupported-backup-version')
+  if (data.version !== 1 && data.version !== 2) throw new Error('unsupported-backup-version')
   valid(Object.keys(data).every((key) => ['format', 'version', 'words', 'phrases', 'queue', 'settings'].includes(key)))
   valid(Array.isArray(data.words) && Array.isArray(data.phrases) && Array.isArray(data.queue))
   const words = data.words.map(savedWord)
   const phrases = data.phrases.map(savedPhrase)
   const created = checkQueue(words, phrases, data.queue)
-  return { words, phrases, created, settings: importSettings(data.settings) }
+  return { words, phrases, created, settings: importBackupSettings(record(data.settings), data.version) }
 }
 
 export function validateBackup(json: string): void {
@@ -167,7 +167,7 @@ export function validateBackup(json: string): void {
 }
 
 export function backupManagement({ db, marks, phrases, queue }: LibraryTables) {
-  async function exportBackup(settings: Settings) {
+  async function exportBackup(settings: SettingsSnapshot) {
     const data = await db.transaction('r', marks, phrases, queue, async () => {
       const words = (await marks.toArray()).map(savedWord)
       const lines = (await phrases.toArray()).map(savedPhrase)
@@ -185,7 +185,7 @@ export function backupManagement({ db, marks, phrases, queue }: LibraryTables) {
       }
     })
     checkQueue(data.words, data.phrases, data.queue)
-    const json = JSON.stringify({ format: 'luma', version: 1, ...data, settings: exportSettings(settings) })
+    const json = JSON.stringify({ format: 'luma', version: 2, ...data, settings: exportBackupSettings(settings) })
     checkSize(json)
     return json
   }
@@ -193,7 +193,7 @@ export function backupManagement({ db, marks, phrases, queue }: LibraryTables) {
   async function importBackup(
     json: string,
     mode: ImportMode = 'merge',
-    saveSettings?: (settings: Partial<Settings>) => Promise<void>,
+    saveSettings?: (settings: SettingsPatch) => Promise<void>,
   ) {
     valid(mode === 'merge' || mode === 'replace')
     const data = readBackup(json)

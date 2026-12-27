@@ -1,5 +1,5 @@
 import type { createLibrary } from './phrases'
-import { defaults, type Settings } from './settings'
+import { defaults, restoreSettings, type SettingsSnapshot } from './settings'
 import type { DataSelection, DataStats } from './data'
 import type { ImportMode } from './backup'
 import type { createVault } from '../translation/vault'
@@ -14,7 +14,7 @@ export type DataReply = { stats: DataStats; json?: string } | { error: string }
 type Dependencies = {
   library: ReturnType<typeof createLibrary>
   vault: Pick<ReturnType<typeof createVault>, 'clear'>
-  getSettings: () => Promise<Settings>
+  getSettings: () => Promise<SettingsSnapshot>
   invalidate: (keys: boolean) => Promise<void>
   resume: () => void
 }
@@ -38,9 +38,7 @@ export function dataHandler({ library, vault, getSettings, invalidate, resume }:
         if (typeof command.json !== 'string' || typeof command.settings !== 'boolean' ||
             (command.mode !== 'merge' && !(command.mode === 'replace' && command.confirmed === true)))
           return { error: 'invalid-backup' }
-        await library.importBackup(command.json, command.mode, command.settings
-          ? (value) => chrome.storage.local.set(value)
-          : undefined)
+        await library.importBackup(command.json, command.mode, command.settings ? restoreSettings : undefined)
         if (command.settings) await invalidate(false)
         changed = { words: true, phrases: true, settings: command.settings }
         break
@@ -57,7 +55,7 @@ export function dataHandler({ library, vault, getSettings, invalidate, resume }:
           await invalidate(!!selection.keys)
         await library.clearData(selection)
         if (selection.keys) await vault.clear()
-        if (selection.settings) await chrome.storage.local.set(defaults)
+        if (selection.settings) await restoreSettings(defaults)
         changed = selection
         break
       }

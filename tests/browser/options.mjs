@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { waitForPhrase, waitForPopup } from './wait-for-popup.mjs'
+import { playerStorage } from './player-storage.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
@@ -131,11 +132,18 @@ const backup = await inProfile(async ({ context, worker, popup }) => {
   await row.locator('[data-star]').click()
   await waitForPhrase(popup, tab, 7000, null)
   await worker.evaluate(() => chrome.storage.local.set({ enabled: false }))
+  await playerStorage(worker, 'kino.watch').set({ subtitleFont: 'Georgia', subtitleSize: 41 })
+  await playerStorage(worker, 'youtube.com').set({ subtitleFont: 'Arial', subtitleSize: 15 })
   const options = await openData(popup)
   await stats(options, 1, 2, 1)
   const file = await exportData(options)
   assert.equal(file.format, 'luma')
-  assert.equal(file.version, 1)
+  assert.equal(file.version, 2)
+  assert.equal(file.settings.profiles['kino.watch'].subtitleFont, 'Georgia')
+  assert.equal(file.settings.profiles['youtube.com'].subtitleFont, 'Arial')
+  assert.equal(file.settings.profiles['youtube.com'].quickTranslate, false)
+  assert.ok(!('subtitleSize' in file.settings))
+  console.log('PASS  export includes both profiles and uses local date, hour and minute in the filename')
   assert.equal(file.words[0].word, 'first')
   assert.equal(file.words[0].status, 'learn')
   assert.deepEqual(file.words[0].examples[0].cue, { startMs: 0, endMs: 3000, text: 'First line.' })
@@ -182,6 +190,7 @@ await inProfile(async ({ popup, worker }) => {
   assert.equal((await keys()).google, true)
   assert.equal((await keys()).deepl, false)
   const restored = await exportData(options)
+  for (const profile of Object.values(restored.settings.profiles)) assert.equal(profile.subtitleSize, 25)
   for (const key of ['words', 'phrases', 'queue']) assert.deepEqual(restored[key], backup[key])
   console.log('PASS  restoring into an empty profile keeps local settings and keys by default')
 
@@ -221,7 +230,7 @@ await inProfile(async ({ popup, worker }) => {
   assert.deepEqual(await exportData(options), backup)
   // A structurally valid file with a missing queue reference must fail even
   // after confirmation, before the old contents or settings are replaced.
-  await upload(JSON.stringify({ ...backup, settings: { uiLanguage: 'ru' }, queue: [] }))
+  await upload(JSON.stringify({ ...backup, settings: { ...backup.settings, uiLanguage: 'ru' }, queue: [] }))
   await field('import-mode').selectOption('replace')
   await field('import-settings').check()
   await field('import').click()
@@ -260,8 +269,25 @@ await inProfile(async ({ popup, worker }) => {
   assert.equal((await keys()).google, true)
   console.log('PASS  default cleanup clears the library while retaining preferences and API keys')
 
+  const legacy = { format: 'luma', version: 1, words: [], phrases: [], queue: [],
+    settings: { subtitleSize: 29, dualSubtitles: true } }
+  await upload(JSON.stringify(legacy))
+  await field('import-settings').check()
+  await field('import').click()
+  await playerStorage(worker, 'kino.watch').waitFor({ subtitleSize: 29, dualSubtitles: true })
+  await playerStorage(worker, 'youtube.com').waitFor({ subtitleSize: 29, dualSubtitles: true })
+  const imported = await exportData(options)
+  assert.equal(imported.settings.profiles['kino.watch'].subtitleFont, 'Georgia')
+  assert.equal(imported.settings.profiles['youtube.com'].subtitleFont, 'Arial')
+  console.log('PASS  legacy imports apply shared fields to both sites and keep unspecified fields intact')
+
   await clearOnly('settings')
   assert.equal(await language(), 'auto')
+  for (const profile of Object.values((await exportData(options)).settings.profiles)) {
+    assert.equal(profile.subtitleSize, 25)
+    assert.equal(profile.subtitleFont, 'Roboto')
+    assert.equal(profile.dualSubtitles, false)
+  }
   assert.equal((await keys()).google, true)
   await clearOnly('keys')
   assert.equal((await keys()).configured, false)

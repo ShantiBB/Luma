@@ -4,7 +4,7 @@ import { createLibrary } from '../library/phrases'
 import { dataHandler } from '../library/management'
 import { isLibraryRequest } from '../library/requests'
 import { storageFailure } from '../library/storage-error'
-import { defaults, fallbackFor, type Settings } from '../library/settings'
+import { defaults, fallbackFor, readSettingsSnapshot, type Settings } from '../library/settings'
 import { siteForUrl, sites, videoSite, type Site } from '../library/sites'
 import { createVault } from '../translation/vault'
 import { createTranslator } from '../translation/translator'
@@ -275,7 +275,7 @@ export default defineBackground(() => {
   }
 
   const manageData = dataHandler({
-    library, vault, getSettings: settings, resume: runQueue,
+    library, vault, getSettings: readSettingsSnapshot, resume: runQueue,
     invalidate: async (keys) => {
       wordRevision++
       await translator.invalidate(keys)
