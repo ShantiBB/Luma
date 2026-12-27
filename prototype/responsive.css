@@ -1,0 +1,205 @@
+#luma {
+  & .legend .on {
+    background: var(--tint);
+  }
+  & .item .flex .secondary {
+    flex: 1;
+  }
+  & .subtitles:has(.line.ru:only-child) .ru {
+    font-size: var(--orig);
+  }
+  & .side {
+    max-width: 48%;
+  }
+  @container (max-width:1160px) {
+    & .tabs {
+      gap: 4%;
+      height: 56px;
+      padding: 0 4%;
+    }
+    & .tabs .tab {
+      font-size: 13px;
+    }
+    & .cue .en {
+      font-size: 14px;
+    }
+    & .cue .ru {
+      font-size: 12.5px;
+    }
+    & .cue {
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+    & .side {
+      width: min(var(--side), 40%);
+    }
+    & .subtitles {
+      gap: 5px;
+    }
+    & .round {
+      height: 30px;
+      width: 30px;
+    }
+    & .top {
+      height: 58px;
+      padding: 0 16px;
+    }
+    & .dictionary {
+      width: min(300px, 94%);
+      padding: 14px 16px;
+    }
+    & .dictionary .definition {
+      margin: 8px 0;
+    }
+    & .dictionary .example {
+      margin: 9px 0;
+      padding-top: 9px;
+    }
+  }
+  @container (max-width:890px) {
+    & .movie {
+      font-size: 13px;
+    }
+    & .demo {
+      display: none;
+    }
+    & .side {
+      width: 326px;
+    }
+    & .top {
+      gap: 4px;
+    }
+    & .pill {
+      gap: 6px;
+      margin-right: 0;
+    }
+    & .brand {
+      font-size: 21px;
+      gap: 4px;
+    }
+    & .brand svg {
+      width: 30px;
+    }
+    & .split {
+      display: none;
+    }
+  }
+  @container (max-width:790px) {
+    & .workspace {
+      flex-direction: column;
+    }
+    & .side {
+      width: 100%;
+      max-width: 100%;
+      flex: 1;
+      min-height: 0;
+      border: 0;
+    }
+    & .stage {
+      flex: 1.28;
+      min-height: 288px;
+    }
+    & .tabs {
+      justify-content: space-between;
+      height: 48px;
+      gap: 3%;
+    }
+    & .tabs .icon {
+      margin-left: 0;
+    }
+    & .legend {
+      min-height: 40px;
+      padding: 4px 8px;
+    }
+    & .return {
+      bottom: 51px;
+    }
+    & .top {
+      height: 51px;
+      padding: 0 10px;
+    }
+    & .topline {
+      margin: 0 6px;
+    }
+    & .pill {
+      border: 0;
+      font-size: 12px;
+      gap: 4px;
+      padding: 0 5px;
+    }
+    & .top .icon {
+      width: 30px;
+    }
+    & .cue .cstar {
+      opacity: 1;
+    }
+    & .cue .icon.start {
+      opacity: 1;
+    }
+    & .menu {
+      top: 48px;
+      right: 10px;
+    }
+  }
+  @container (max-width:550px) {
+    & .movie,
+    & .topline {
+      display: none;
+    }
+    & .brand {
+      font-size: 20px;
+    }
+  }
+}
+@container (max-width:580px) {
+  #luma .stage .subtitles {
+    bottom: clamp(63px, calc(var(--pos) + 28px), 60%);
+    gap: 3px;
+    left: 1%;
+    right: 1%;
+    max-width: 98%;
+    font-size: clamp(15px, 3.8cqw, 20px);
+  }
+  #luma .stage .subtitles .round {
+    width: 26px;
+    height: 26px;
+  }
+  #luma .stage .controls {
+    gap: 0;
+    padding: 0 10px 6px;
+  }
+  #luma .stage .bar {
+    gap: 0;
+  }
+  #luma .stage .bar .icon {
+    width: 30px;
+    height: 33px;
+  }
+  #luma .stage .bar svg {
+    width: 18px;
+  }
+  #luma .stage .time {
+    font-size: 11px;
+    margin: 0 2px;
+  }
+  #luma .stage .speed {
+    font-size: 12px;
+  }
+  #luma .stage .bar .ten {
+    font-size: 7px;
+  }
+}
+@container (max-width:360px) {
+  #luma .stage .bar .speed {
+    display: none;
+  }
+}
+@container (max-height:430px) {
+  #luma .stage .subtitles {
+    bottom: clamp(66px, calc(var(--pos) + 28px), 60%);
+  }
+  #luma .stage .controls {
+    gap: 0;
+    padding-bottom: 4px;
+  }
+}

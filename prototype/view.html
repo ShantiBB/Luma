@@ -1,0 +1,57 @@
+<div id="luma" lang="ru" data-theme="dark">
+  <header class="top">
+    <strong class="brand">
+      <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+        <defs><linearGradient id="lumaPurple" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#C9ABFF"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
+        <path d="M4 8Q4 2 9.5 5L29.5 15.1Q35 18 29.5 21L9.5 31.3Q4 34 4 28Z" fill="#6d37db"/>
+        <path d="M4 8Q4 2 9.5 5L29.5 15.1Q35 18 29.5 21L21.5 25.2L4 15.8Z" fill="url(#lumaPurple)"/>
+        <path d="M4 21.3L16.3 14.8Q18 14 19.8 15L25 17.9L4 28.7Z" fill="#E0CBFF"/>
+      </svg>Luma
+    </strong>
+    <i class="topline"></i>
+    <div class="movie">Северный ветер</div>
+    <small class="demo">Демо</small>
+    <div class="spacer"></div>
+    <button class="pill" data-act="langs" aria-label="Языки субтитров" aria-expanded="false"></button>
+    <button class="icon" data-act="theme" title="Сменить тему" aria-label="Сменить тему"></button>
+    <button class="icon" data-act="prefs" aria-label="Настройки" title="Настройки"></button>
+  </header>
+  <div class="workspace">
+    <div class="stage">
+      <div class="still" role="img" aria-label="Путешественница на краю скалистого берега на закате"></div>
+      <div class="gradient"></div>
+      <section class="subtitles" aria-label="Субтитры">
+        <button class="grip" data-act="drag" aria-label="Изменить высоту субтитров" title="Перетащите вверх или вниз" hidden></button>
+        <button class="icon round" data-act="replay" title="Повторить фразу" aria-label="Повторить фразу"></button>
+        <div class="caption"></div>
+        <button class="icon round" data-act="star" aria-label="Сохранить фразу"></button>
+      </section>
+      <div class="controls">
+        <input aria-label="Позиция в диалоге" class="timeline" type="range" min="0" max="115" value="37" step=".1">
+        <div class="bar">
+          <button class="icon play" data-act="play" aria-label="Воспроизвести диалог"></button>
+          <button class="icon" data-act="back" title="Назад на 10 секунд" aria-label="Назад на 10 секунд"></button>
+          <button class="icon" data-act="next" title="Вперёд на 10 секунд" aria-label="Вперёд на 10 секунд"></button>
+          <span class="time"><span class="current"></span> <span class="duration"></span></span>
+          <div class="spacer"></div>
+          <button class="icon speed" data-act="rate" title="Скорость воспроизведения" aria-label="Скорость воспроизведения">1×</button>
+          <button class="icon" data-act="cc" title="Субтитры" aria-label="Субтитры"></button>
+          <button class="icon" data-act="panel" title="Боковая панель" aria-label="Боковая панель"></button>
+          <button class="icon" data-act="full" title="На весь экран" aria-label="На весь экран"></button>
+        </div>
+      </div>
+    </div>
+    <aside class="side" aria-label="Панель Luma">
+      <div class="split" title="Изменить ширину панели"></div>
+      <nav class="tabs" aria-label="Разделы"></nav>
+      <div class="subnav"></div>
+      <div class="scroller"></div>
+      <button class="return" data-act="return" hidden>К текущей фразе</button>
+      <footer class="legend"></footer>
+    </aside>
+  </div>
+  <section class="dictionary" aria-label="Словарная карточка" hidden></section>
+  <div class="tooltip" hidden></div>
+  <div class="notice" role="status" hidden></div>
+  <div class="menu" hidden></div>
+</div>
