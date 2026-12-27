@@ -12,6 +12,12 @@ export interface TrackSnapshot {
   rows: RawCue[]
 }
 
+export interface PlayerControls {
+  site: HTMLElement
+  previous: HTMLElement
+  next: HTMLElement
+}
+
 export interface PlatformAdapter {
   id: string
   capabilities: {
@@ -23,6 +29,13 @@ export interface PlatformAdapter {
     customSubtitles: boolean
   }
   find(): PlayerTarget | null
+  placeControls?(
+    player: HTMLElement,
+    controls: PlayerControls,
+  ): {
+    sync: (showSteps: boolean) => void
+    dispose: () => void
+  }
   subscribe(target: PlayerTarget, receive: (snapshot: TrackSnapshot | null) => void): () => void
   captions(target: PlayerTarget): (showCustom: boolean) => void
 }

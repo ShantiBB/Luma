@@ -1,6 +1,9 @@
 const ru = {
   extension: 'Расширение',
-  site: 'На сайте kino.watch',
+  enableSite: 'Включить Luma на kino.watch',
+  disableSite: 'Выключить Luma на kino.watch',
+  previousPhrase: 'Предыдущая фраза',
+  nextPhrase: 'Следующая фраза',
   playback: 'Воспроизведение',
   pause: 'Умная пауза',
   off: 'Без паузы',
@@ -10,7 +13,9 @@ const ru = {
   resume: 'Задержка возобновления',
   ms: 'мс',
   choose: 'Выберите дорожку субтитров в плеере kino.watch.',
-  enable: 'Включите Luma и выберите дорожку субтитров в плеере kino.watch.',
+  enable: 'Включите «Расширение» вверху этого окна.',
+  enableInPlayer:
+    'Чтобы включить Luma, нажмите её значок в правой части панели плеера kino.watch, перед списком эпизодов или настройками.',
   loaded: 'По загруженной части',
   cues: 'Реплики',
   favorites: 'Избранное в этом видео',
@@ -26,7 +31,10 @@ const ru = {
 
 const en: typeof ru = {
   extension: 'Extension',
-  site: 'On kino.watch',
+  enableSite: 'Enable Luma on kino.watch',
+  disableSite: 'Disable Luma on kino.watch',
+  previousPhrase: 'Previous phrase',
+  nextPhrase: 'Next phrase',
   playback: 'Playback',
   pause: 'Smart pause',
   off: 'Off',
@@ -36,7 +44,9 @@ const en: typeof ru = {
   resume: 'Resume delay',
   ms: 'ms',
   choose: 'Select a subtitle track in the kino.watch player.',
-  enable: 'Turn on Luma and select a subtitle track in the kino.watch player.',
+  enable: 'Turn on the Extension switch at the top of this window.',
+  enableInPlayer:
+    'To enable Luma, click its icon on the right of the kino.watch toolbar, just before the episode list or settings.',
   loaded: 'Based on the loaded portion',
   cues: 'Subtitle lines',
   favorites: 'Favorites in this video',

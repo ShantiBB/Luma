@@ -123,6 +123,115 @@ try {
     }, payload)
   const status = () => send({ type: 'luma:status' })
   assert.equal((await status()).count, 2)
+  await popup.getByTestId('global').waitFor()
+  assert.equal(await popup.getByTestId('site').count(), 0)
+  const site = page.locator('luma-site button')
+  const siteIcon = site.locator('svg')
+  const previous = page.locator('luma-previous button')
+  const next = page.locator('luma-next button')
+  const controls = page.locator('luma-site, luma-previous, luma-next')
+  await page.evaluate(() => {
+    // The native controls may be rendered after the video and the captions.
+    addControls(player)
+    player.addEventListener('click', () => {
+      player.dataset.accidentalClick = 'true'
+    })
+  })
+  async function checkControls(neighbor = '.btn-episodes') {
+    await site.waitFor()
+    await previous.waitFor()
+    await next.waitFor()
+    const toggle = await site.boundingBox()
+    const adjacent = await page.locator('.controls-spacer + luma-site + ' + neighbor).boundingBox()
+    const gap = adjacent.x - (toggle.x + toggle.width)
+    assert.ok(gap > 0 && gap <= 20, 'Luma immediately precedes the first right-side control')
+    assert.ok(Math.abs(toggle.y + toggle.height / 2 - adjacent.y - adjacent.height / 2) < 1)
+    const play = await page.locator('.desktop-play-btn').boundingBox()
+    const center = (b) => b.x + b.width / 2
+    for (const [button, direction] of [
+      [previous, 'backward'],
+      [next, 'forward'],
+    ]) {
+      const step = await button.boundingBox()
+      const jump = await page.locator('.desktop-seek-btn.seek-' + direction).boundingBox()
+      assert.ok(step.y + step.height <= jump.y)
+      const inward = (center(step) - center(jump)) / (center(play) - center(jump))
+      assert.ok(inward > 0.3 && inward < 0.6, 'Phrase button sits diagonally towards play')
+      for (const neighbor of [jump, play]) {
+        const distance = Math.hypot(
+          center(step) - center(neighbor),
+          step.y + step.height / 2 - neighbor.y - neighbor.height / 2,
+        )
+        assert.ok(distance > (step.width + neighbor.width) * 0.54, 'Hover scale leaves a gap')
+      }
+    }
+    assert.equal(await controls.count(), 3)
+  }
+  async function checkToolbarSize(buttonSize, iconSize) {
+    await page.waitForFunction(
+      ([button, size, icon]) => {
+        const square = (element, side) => {
+          const box = element.getBoundingClientRect()
+          return box.width === side && box.height === side
+        }
+        return [button, document.querySelector('luma-site + .control-button')].every(
+          (control) => square(control, size) && square(control.querySelector('svg'), icon),
+        )
+      },
+      [await site.elementHandle(), buttonSize, iconSize],
+    )
+  }
+  await checkControls()
+  assert.equal(await siteIcon.getAttribute('stroke'), 'currentColor')
+  assert.equal(await siteIcon.getAttribute('fill'), 'none')
+  assert.ok(
+    await siteIcon.evaluate((svg) => {
+      const shapes = [...svg.querySelectorAll('*')].filter((el) => el instanceof SVGGeometryElement)
+      return (
+        shapes.length > 0 &&
+        shapes.every((shape) => {
+          const style = getComputedStyle(shape)
+          return style.stroke === 'rgb(255, 255, 255)' && style.fill === 'none'
+        })
+      )
+    }),
+  )
+  const viewport = page.viewportSize()
+  await checkToolbarSize(48, 28)
+  await page.setViewportSize({ ...viewport, width: 960 })
+  await checkToolbarSize(44, 24)
+  await page.setViewportSize(viewport)
+  await checkToolbarSize(48, 28)
+  const slider = page.locator('.volume-slider')
+  const originalSlider = await slider.boundingBox()
+  const originalSite = await site.boundingBox()
+  assert.equal(originalSlider.width, 120)
+  await page.locator('.btn-volume').hover()
+  assert.deepEqual(await slider.boundingBox(), originalSlider)
+  assert.deepEqual(await site.boundingBox(), originalSite)
+  await page.mouse.move(10, 10)
+  await page.evaluate(() => document.body.classList.add('ui-hidden'))
+  for (const button of [site, previous, next]) assert.equal(await button.isVisible(), false)
+  await page.evaluate(() => document.body.classList.remove('ui-hidden'))
+  await checkControls()
+  await page.locator('.btn-episodes').evaluate((button) => button.remove())
+  await checkControls('.btn-settings')
+  await checkToolbarSize(48, 28)
+  assert.equal(await site.getAttribute('aria-pressed'), 'true')
+  assert.ok(await next.isDisabled())
+  await previous.click()
+  await cue.filter({ hasText: 'First' }).waitFor()
+  assert.equal(await video.evaluate((v) => v.currentTime), 1)
+  assert.equal(await video.evaluate((v) => v.paused), true)
+  assert.ok(await previous.isDisabled())
+  await video.evaluate((v) => v.play())
+  await next.click()
+  await cue.filter({ hasText: 'Second.' }).waitFor()
+  await page.waitForFunction(() => video.currentTime > 4 && video.currentTime < 6 && !video.paused)
+  await video.evaluate((v) => v.pause())
+  assert.equal(await page.locator('#player').getAttribute('data-accidental-click'), null)
+  console.log('PASS  phrase buttons above native seek controls, boundaries and playback state')
+
   await page.evaluate(() => {
     track.cues.push({ startTime: 7, endTime: 8, text: '<i>Third</i>.' })
     track.dispatchEvent(new Event('add-cue'))
@@ -147,6 +256,9 @@ try {
   })
   await native.waitFor()
   assert.equal(await cue.count(), 0)
+  await previous.waitFor({ state: 'hidden' })
+  await next.waitFor({ state: 'hidden' })
+  assert.ok(await site.isVisible())
   await page.evaluate(() => {
     player.textTracks.selected = track
     player.textTracks.dispatchEvent(new Event('change'))
@@ -162,23 +274,44 @@ try {
     newLayer.style.visibility = 'visible'
     player.querySelector('.player-captions').replaceWith(newLayer)
     player.querySelector('luma-player').remove()
+    player.querySelector('.player-overlay').remove()
+    player.querySelector('.desktop-center-controls').remove()
+    addControls(player)
   })
   await cue.waitFor()
+  await checkControls()
   assert.equal(await native.isVisible(), false)
 
   const host = page.locator('luma-player')
-  await popup.getByTestId('site').click()
+  await site.click()
   await host.waitFor({ state: 'detached' })
+  await page.locator('luma-site button[aria-pressed=false]').waitFor()
+  await page.mouse.move(10, 10)
+  await page.waitForFunction(
+    (svg) => {
+      const [r, g, b] = getComputedStyle(svg).stroke.match(/\d+/g).map(Number)
+      return Math.max(r, g, b) - Math.min(r, g, b) < 12 && r > 0 && r < 255
+    },
+    await siteIcon.elementHandle(),
+  )
+  assert.equal(await controls.count(), 1)
   await native.waitFor()
   assert.equal(await native.evaluate((n) => n.style.visibility), 'visible')
   assert.equal(await video.evaluate((v) => v.currentTime), 7.5)
   await popup.getByTestId('global').click()
-  await popup.getByTestId('site').click()
+  await site.waitFor({ state: 'detached' })
   assert.equal(await host.count(), 0)
   await popup.getByTestId('global').click()
+  await page.bringToFront()
+  await page.locator('luma-site button[aria-pressed=false]').waitFor()
+  assert.equal(await host.count(), 0)
+  await site.press('Enter')
   await cue.waitFor()
+  await checkControls()
+  assert.equal(await site.getAttribute('aria-pressed'), 'true')
   assert.equal(await host.count(), 1)
   assert.equal(await video.evaluate((v) => v.currentTime), 7.5)
+  assert.equal(await page.locator('#player').getAttribute('data-accidental-click'), null)
   console.log('PASS  global and per-site settings, teardown and reactivation')
 
   await page.mouse.move(10, 10)
@@ -277,13 +410,12 @@ try {
   const held = await video.evaluate((v) => v.currentTime)
   assert.ok(held < 2, `immediate pause arrived late: ${held}`)
   await page.mouse.move(10, 10)
-  // Avoid waiting for animation frames in a background tab while the 600ms timer runs.
-  await popup.getByTestId('site').evaluate((input) => input.click())
+  await site.click()
   await host.waitFor({ state: 'detached' })
   await page.waitForTimeout(700)
   assert.equal(await video.evaluate((v) => v.paused), true)
   assert.equal(await video.evaluate((v) => v.currentTime), held)
-  await popup.getByTestId('site').click()
+  await site.click()
   await cue.waitFor()
   await popup.getByTestId('pause').selectOption('off')
   await page.bringToFront()
@@ -312,6 +444,7 @@ try {
       }),
     })
     newPlayer.append(provider, layer)
+    addControls(newPlayer)
     player.replaceWith(newPlayer)
     track.cues.push({ startTime: 4, endTime: 6, text: 'Old data' })
     track.dispatchEvent(new Event('add-cue'))
@@ -330,11 +463,13 @@ try {
     'visible',
   )
   assert.equal(await page.evaluate(() => player.querySelector('luma-player')), null)
+  assert.equal(await page.evaluate(() => player.querySelector('luma-site, luma-previous, luma-next')), null)
   console.log('PASS  changing episodes, old session cleanup and separate favorites')
   await page.keyboard.press('Escape')
   await page.locator('#player').evaluate((el) => el.requestFullscreen())
   assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'player')
   assert.ok(await cue.isVisible())
+  await checkControls()
   await page.evaluate(() => document.exitFullscreen())
   assert.deepEqual(errors, [])
   console.log('PASS  fullscreen with the player as fullscreen container')
@@ -352,6 +487,7 @@ try {
   await word.hover()
   await worker.evaluate(() => chrome.runtime.reload())
   await host.waitFor({ state: 'detached' })
+  assert.equal(await controls.count(), 0)
   await native.waitFor()
   assert.equal(await native.evaluate((el) => getComputedStyle(el).visibility), 'visible')
   // Isolated-world errors can be visible on Chrome's Errors page alone.

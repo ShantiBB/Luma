@@ -6,40 +6,61 @@ import { observeSettings, type Settings } from '../library/settings'
 import { requestPhrases } from '../library/requests'
 import { withLiveContext } from '../library/local-changes'
 import { mountPlayer } from '../ui/mount'
-
+import { mountControls } from '../ui/controls'
 export default defineContentScript({
   matches: ['https://kino.watch/*'],
   main(ctx) {
     const adapter = kinoWatch
     let current: { session: Session; lifetime: ContentScriptContext; source: string } | undefined
+    let controls: ReturnType<typeof mountControls> | undefined
     let settings: Settings
     let checkTimer: number | undefined
     const mutations = new MutationObserver(check)
-
     function stop() {
       if (!current) return
       current.lifetime.abort()
       current.session.dispose()
       current = undefined
     }
+
+    async function toggleSite(enabled: boolean) {
+      if (ctx.isInvalid || !chrome.runtime?.id) return
+      await chrome.storage.local.set({ 'kino.watch': enabled })
+    }
+
     function check() {
-      if (ctx.isInvalid) return
+      if (ctx.isInvalid || !settings.enabled) return
       const target = adapter.find()
+      // The toolbar switch must outlive the subtitle session so it can turn it back on.
+      if (controls?.player !== target?.player) {
+        controls?.dispose()
+        controls =
+          target && adapter.placeControls
+            ? mountControls(target.player, adapter.placeControls, toggleSite)
+            : undefined
+      }
+      if (!target || !settings['kino.watch']) {
+        stop()
+        controls?.sync(null)
+        return
+      }
       if (
         current &&
-        target?.player === current.session.target.player &&
+        target.player === current.session.target.player &&
         target.video === current.session.target.video &&
         target.videoId === current.session.target.videoId &&
         target.video.currentSrc === current.source
-      )
+      ) {
+        controls?.sync(current.session)
         return
+      }
       stop()
-      if (!target || !settings.enabled || !settings['kino.watch']) return
       // WXT attaches UI cleanup to the context. Give each player its own lifetime
       // so the document does not retain previous episodes or their React roots.
       const lifetime = new ContentScriptContext('luma-player', { noScriptStartedPostMessage: true })
       const session = createSession(adapter, target, settings)
       current = { lifetime, session, source: target.video.currentSrc }
+      controls?.sync(session)
       void mountPlayer(lifetime, session, adapter).catch(() => {
         if (!lifetime.signal.aborted) {
           stop()
@@ -52,16 +73,18 @@ export default defineContentScript({
       mutations.disconnect()
       clearInterval(checkTimer)
       checkTimer = undefined
+      controls?.dispose()
+      controls = undefined
       stop()
     }
     const unsubscribe = observeSettings((next) => {
       settings = next
-      if (!next.enabled || !next['kino.watch']) return disconnect()
+      if (!next.enabled) return disconnect()
       if (checkTimer === undefined) {
         mutations.observe(document.documentElement, { subtree: true, childList: true })
         checkTimer = window.setInterval(check, 750)
-        check()
-      } else current?.session.configure(next)
+      } else if (next['kino.watch']) current?.session.configure(next)
+      check()
     })
     const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (
       msg,

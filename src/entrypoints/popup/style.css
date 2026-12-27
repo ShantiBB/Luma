@@ -79,9 +79,8 @@ label {
   min-height: 36px;
   cursor: pointer;
 }
-main label:first-child {
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--stroke);
+main > h2:first-child {
+  margin-top: 7px;
 }
 input,
 select,

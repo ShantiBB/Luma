@@ -1,5 +1,6 @@
 import type { PlatformAdapter } from '../adapter'
 import { events, parseSnapshot } from './bridge'
+import { placeControls } from './controls'
 
 export const kinoWatch: PlatformAdapter = {
   id: 'kino.watch',
@@ -17,6 +18,7 @@ export const kinoWatch: PlatformAdapter = {
     if (!player || !video) return null
     return { player, video, videoId: 'kino.watch' + location.pathname.replace(/\/+$/, '') }
   },
+  placeControls,
   subscribe({ player }, receive) {
     const session = crypto.randomUUID()
     const start = () =>

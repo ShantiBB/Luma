@@ -4,6 +4,7 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context'
 import type { Session } from '../session/session'
 import type { PlatformAdapter } from '../platforms/adapter'
 import { Player } from './Player'
+import { isolatedEvents } from './controls'
 import css from './player.css?inline'
 
 export async function mountPlayer(ctx: ContentScriptContext, session: Session, adapter: PlatformAdapter) {
@@ -16,18 +17,7 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     inheritStyles: true,
     position: 'inline',
     anchor: player,
-    isolateEvents: [
-      'click',
-      'dblclick',
-      'pointerdown',
-      'pointerup',
-      'mousedown',
-      'mouseup',
-      'keydown',
-      'keyup',
-      'touchstart',
-      'touchend',
-    ],
+    isolateEvents: isolatedEvents,
     onMount(container) {
       const root = createRoot(container)
       root.render(<Player session={session} setCaptions={setCaptions} />)

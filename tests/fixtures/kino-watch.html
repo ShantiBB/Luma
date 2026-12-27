@@ -19,13 +19,132 @@
     color: white;
     visibility: visible;
   }
+  .player-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .player-bottom {
+    position: absolute;
+    inset: auto 24px 16px;
+    pointer-events: auto;
+  }
+  .player-controls-row,
+  .volume-control,
+  .desktop-center-controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .control-button {
+    width: 48px;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+  }
+  .control-button svg {
+    width: 28px;
+    height: 28px;
+  }
+  @media (max-width: 960px) {
+    .control-button {
+      width: 44px;
+      height: 44px;
+    }
+    .control-button svg {
+      width: 24px;
+      height: 24px;
+    }
+  }
+  .volume-control {
+    gap: 8px;
+  }
+  .volume-slider {
+    width: 120px;
+    opacity: 0;
+    pointer-events: none;
+    margin: 0;
+  }
+  .volume-control:is(:hover, :focus-within) .volume-slider {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .controls-spacer {
+    flex: 1;
+  }
+  .desktop-center-controls {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    gap: 48px;
+    z-index: 20;
+  }
+  .desktop-play-btn {
+    width: 120px;
+    height: 120px;
+  }
+  .desktop-seek-btn {
+    width: 84px;
+    height: 84px;
+  }
+  .desktop-seek-btn:hover,
+  .desktop-play-btn:hover {
+    transform: scale(1.08);
+  }
+  .ui-hidden :is(.player-overlay, .desktop-center-controls) {
+    opacity: 0;
+  }
 </style>
+<template id="controls">
+  <div class="player-overlay">
+    <div class="player-bottom">
+      <div class="player-controls-row">
+        <div class="time-display">0:00 / 0:12</div>
+        <div class="volume-control">
+          <button class="control-button btn-volume" aria-label="Volume">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8" />
+            </svg>
+          </button>
+          <input class="volume-slider" type="range" aria-label="Volume" />
+        </div>
+        <div class="controls-spacer"></div>
+        <button class="control-button btn-episodes chapters-toggle" aria-label="Episodes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M2 5h2m4 0h14M2 12h2m4 0h14M2 19h2m4 0h14" />
+          </svg>
+        </button>
+        <button class="control-button btn-settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="desktop-center-controls">
+    <button class="desktop-seek-btn seek-backward">−10</button>
+    <button class="desktop-play-btn">Play</button>
+    <button class="desktop-seek-btn seek-forward">+10</button>
+  </div>
+</template>
 <video hidden></video>
 <media-player id="player">
   <media-provider><video muted playsinline></video></media-provider>
   <media-captions class="player-captions">Native captions</media-captions>
 </media-player>
 <script>
+  document.body.classList.add('player-shell')
+  function addControls(target) {
+    target.append(document.querySelector('#controls').content.cloneNode(true))
+  }
+
   // Real, seekable HTMLMediaElement with twelve seconds of silence. No network media.
   const video = document.querySelector('#player video')
   const player = document.querySelector('#player')

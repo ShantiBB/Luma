@@ -1,0 +1,3 @@
+.player-shell.ui-hidden #player :is(luma-site, luma-previous, luma-next) {
+  visibility: hidden;
+}

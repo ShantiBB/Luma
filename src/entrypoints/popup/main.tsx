@@ -15,7 +15,7 @@ async function readStatus() {
   return status?.language ? { ...status, tabId: tab.id } : null
 }
 
-function Video({ enabled }: { enabled: boolean }) {
+function Video() {
   const [video, setVideo] = useState<Awaited<ReturnType<typeof readStatus>>>(null)
   useEffect(() => {
     let active = true
@@ -35,9 +35,9 @@ function Video({ enabled }: { enabled: boolean }) {
       active = false
       chrome.storage.local.onChanged.removeListener(changed)
     }
-  }, [enabled])
+  }, [])
 
-  if (!enabled || !video) return <footer>{enabled ? t.choose : t.enable}</footer>
+  if (!video) return <footer>{t.choose}</footer>
 
   const replay = async ({ startMs, endMs }: Phrase) => {
     try {
@@ -160,15 +160,6 @@ function Popup() {
         </label>
       </header>
       <main>
-        <label>
-          {t.site}
-          <input
-            data-testid="site"
-            type="checkbox"
-            checked={settings['kino.watch']}
-            onChange={(e) => save({ 'kino.watch': e.target.checked })}
-          />
-        </label>
         <h2>{t.playback}</h2>
         <label>
           {t.pause}
@@ -247,7 +238,11 @@ function Popup() {
         {error && <p role="alert">{t.error}</p>}
         <Vault translator={settings.translator} fallback={settings.autoFallback} />
       </main>
-      <Video enabled={settings.enabled && settings['kino.watch']} />
+      {settings.enabled && settings['kino.watch'] ? (
+        <Video />
+      ) : (
+        <footer>{settings.enabled ? t.enableInPlayer : t.enable}</footer>
+      )}
     </>
   )
 }
