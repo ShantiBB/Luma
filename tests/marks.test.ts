@@ -2,7 +2,15 @@ import 'fake-indexeddb/auto'
 import { Dexie } from 'dexie'
 import { afterEach, expect, it, vi } from 'vitest'
 import background from '../src/entrypoints/background'
-import { parseMarkRequest, readMarks, setMark, wordKey } from '../src/library/marks'
+import {
+  deleteExample,
+  parseMarkRequest,
+  readMarks,
+  readSavedWords,
+  setMark,
+  updateExample,
+  wordKey,
+} from '../src/library/marks'
 import { createLibrary } from '../src/library/phrases'
 
 afterEach(() => {
@@ -68,6 +76,131 @@ it('upgrades a v2 library without modifying existing phrases, pending jobs or tr
   }
 })
 
+it('keeps the most recent status of each English lemma when upgrading v3 marks', async () => {
+  const name = crypto.randomUUID()
+  const old = new Dexie(name)
+  old.version(3).stores({ wordMarks: '[language+word]' })
+  await old.table('wordMarks').bulkAdd([
+    { language: 'en', word: 'ran', status: 'known', updatedAt: 20 },
+    { language: 'en', word: 'runs', status: 'learn', updatedAt: 10 },
+    { language: 'ru', word: 'ran', status: 'learn', updatedAt: 30 },
+  ])
+  old.close()
+  const library = createLibrary(name)
+  try {
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { word: 'run', status: 'known', examples: [], updatedAt: 20 },
+    ])
+    expect(await library.readMarks('en', ['ran', 'running', 'run', 'runner'])).toEqual([
+      ['ran', 'known'],
+      ['running', 'known'],
+      ['run', 'known'],
+    ])
+    expect(await library.readMarks('ru', ['ran', 'run'])).toEqual([['ran', 'learn']])
+    const jobs = await library.pendingWords()
+    expect(jobs).toEqual([
+      { language: 'en', word: 'run' },
+      { language: 'ru', word: 'ran' },
+    ])
+    expect(await library.completeWord(jobs[0]!, '  бе́жать ')).toBe(true)
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { word: 'run', status: 'known', examples: [], translation: 'бежать' },
+    ])
+    expect(await library.pendingWords()).toEqual([jobs[1]])
+  } finally {
+    library.close()
+  }
+})
+
+const first = {
+  videoId: 'kino.watch/episode-one',
+  cue: { startMs: 200, endMs: 1400, text: 'I ran.' },
+  translation: 'Я побежал.',
+}
+const second = {
+  videoId: 'kino.watch/episode-two',
+  cue: { startMs: 1300, endMs: 2000, text: 'Run, run!' },
+}
+
+it('fills only missing word translations without overwriting edits or restoring deleted marks', async () => {
+  const library = createLibrary(crypto.randomUUID())
+  try {
+    await library.setMark('en', 'ran', 'learn', { example: first })
+    const job = (await library.pendingWords())[0]!
+    expect(await library.completeWord(job, '  ')).toBe(false)
+    await library.setMark('en', 'running', 'known')
+    await library.updateExample('en', 'run', 'save', second, 'бегать')
+    expect(await library.completeWord(job, 'бежать')).toBe(false)
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { word: 'run', translation: 'бегать', status: 'known', examples: [first, second] },
+    ])
+    await library.setMark('en', 'run', null)
+    expect(await library.completeWord(job, 'бежать')).toBe(false)
+    expect(await library.readSavedWords('en')).toEqual([])
+    expect(await library.pendingWords()).toEqual([])
+  } finally {
+    library.close()
+  }
+})
+
+it('saves only the initial context automatically and keeps saved phrases independent', async () => {
+  const library = createLibrary(crypto.randomUUID())
+  try {
+    await library.setMark('en', 'ran', 'learn', { example: first, translation: 'бежать' })
+    await library.setMark('en', 'run', 'known', { example: second })
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { word: 'run', status: 'known', translation: 'бежать', examples: [first] },
+    ])
+    expect(await library.list(first.videoId)).toEqual([])
+    expect(await library.pending()).toEqual([])
+    await library.toggle(first.videoId, 'en', first.cue)
+    const duplicate = { ...second, cue: { ...second.cue, text: '  i \n RAN…! ' } }
+    expect(await library.updateExample('en', 'runs', 'save', duplicate)).toEqual({
+      saved: true,
+      changed: false,
+    })
+    await library.updateExample('en', 'ran', 'delete', duplicate)
+    await Promise.all([
+      library.updateExample('en', 'running', 'save', second),
+      library.updateExample('en', 'run', 'save', second),
+      library.setMark('en', 'run', 'learn'),
+    ])
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { status: 'learn', examples: [first, second] },
+    ])
+    await library.updateExample('en', 'run', 'delete', first)
+    expect(await library.readSavedWords('en')).toMatchObject([{ examples: [second] }])
+    const distinct = { ...second, cue: { ...second.cue, text: 'run run!' } }
+    await library.updateExample('en', 'run', 'save', distinct)
+    expect(await library.readSavedWords('en')).toMatchObject([{ examples: [second, distinct] }])
+    await library.setMark('en', 'running', null)
+    expect(await library.readSavedWords('en')).toEqual([])
+    expect(await library.list(first.videoId)).toHaveLength(1)
+  } finally {
+    library.close()
+  }
+})
+
+it('fills only missing values from late lookups without adding examples or reviving deleted words', async () => {
+  const library = createLibrary(crypto.randomUUID())
+  try {
+    await library.setMark('en', 'ran', 'learn', { example: { videoId: first.videoId, cue: first.cue } })
+    await library.updateExample('en', 'ran', 'sync', first, 'бежать')
+    await library.updateExample('en', 'ran', 'sync', { ...first, translation: 'другое' }, 'другое')
+    await library.updateExample('en', 'ran', 'sync', second, 'другое')
+    expect(await library.readSavedWords('en')).toMatchObject([{ translation: 'бежать', examples: [first] }])
+    await library.updateExample('en', 'ran', 'delete', first)
+    expect(await library.readSavedWords('en')).toMatchObject([
+      { status: 'learn', translation: 'бежать', examples: [] },
+    ])
+    await library.setMark('en', 'ran', null)
+    await library.updateExample('en', 'ran', 'sync', first, 'бежать')
+    expect(await library.readSavedWords('en')).toEqual([])
+  } finally {
+    library.close()
+  }
+})
+
 it('normalizes and deduplicates per-cue reads and rejects malformed marks', () => {
   const write = { type: 'marks:set', language: 'eng', word: 'DON’T', status: 'learn' }
   expect(parseMarkRequest(write)).toEqual({ ...write, language: 'en', word: "don't" })
@@ -81,6 +214,13 @@ it('normalizes and deduplicates per-cue reads and rejects malformed marks', () =
     { ...write, language: 'fr' },
     { ...write, word: '' },
     { ...write, word: 'a'.repeat(257) },
+    { ...write, translation: 1 },
+    { ...write, example: { ...first, videoId: 'unknown' } },
+    { ...write, example: { ...first, translation: [] } },
+    { ...write, example: { ...first, cue: { ...first.cue, endMs: 10 } } },
+    { ...write, example: { ...first, cue: { ...first.cue, text: '   ' } } },
+    { ...write, type: 'marks:example', action: 'save' },
+    { ...write, type: 'marks:example', action: 'unknown', example: first },
     { ...read, words: [1] },
     { ...read, words: Array(20000).fill('a') },
     { ...read, words: Array(65).fill('a'.repeat(256)) },
@@ -115,18 +255,27 @@ it('sends one batch per cue and broadcasts only a revision after each successful
     alarms: { onAlarm: unused },
   })
   background.main()
-  await setMark('en-US', 'Friend', 'known')
+  await setMark('en-US', 'Ran', 'known', { example: first, translation: 'бе́жать' })
   sendMessage.mockClear()
-  expect(await readMarks('eng', ['Friend', 'absent', 'friend'])).toEqual(new Map([['friend', 'known']]))
+  expect(await readMarks('eng', ['Run', 'absent', 'run'])).toEqual(new Map([['run', 'known']]))
   expect(sendMessage).toHaveBeenCalledTimes(1)
-  await setMark('eng', 'Friend', null)
-  expect(await readMarks('en', ['friend'])).toEqual(new Map())
+  expect(await updateExample('eng', 'running', 'sync', first)).toBe(true)
+  expect(await updateExample('eng', 'run', 'save', second)).toBe(true)
+  expect(await updateExample('eng', 'run', 'save', second)).toBe(true)
+  await deleteExample('eng', 'ran', first.videoId, first.cue)
+  expect((await readSavedWords('eng')).words).toMatchObject([
+    { word: 'run', translation: 'бежать', status: 'known', examples: [second] },
+  ])
+  await setMark('eng', 'Run', null)
+  expect(await readMarks('en', ['ran'])).toEqual(new Map())
   await expect(setMark('eng', 'two words', 'known')).rejects.toThrow('library-unavailable')
   sender.url = 'https://other.invalid'
   await expect(setMark('eng', 'Friend', 'known')).rejects.toThrow('library-unavailable')
   expect(set.mock.calls).toEqual([
     [{ wordMarksRevision: expect.any(String) }],
     [{ wordMarksRevision: expect.any(String) }],
+    [{ wordMarksRevision: expect.any(String) }],
+    [{ wordMarksRevision: expect.any(String) }],
   ])
-  expect(new Set(set.mock.calls.map(([change]) => change.wordMarksRevision)).size).toBe(2)
+  expect(new Set(set.mock.calls.map(([change]) => change.wordMarksRevision)).size).toBe(4)
 })

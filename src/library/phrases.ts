@@ -1,8 +1,31 @@
 import { Dexie } from 'dexie'
 import type { Cue } from '../subtitles/timeline'
-import type { WordStatus } from './marks'
+import { lemma } from '../vocabulary/words'
+import {
+  wordKey,
+  type ExampleAction,
+  type MarkDetails,
+  type SavedWord,
+  type WordExample,
+  type WordStatus,
+} from './marks'
 
-type WordMark = { language: 'en' | 'ru'; word: string; status: WordStatus; updatedAt: number }
+type WordMark = SavedWord & { language: 'en' | 'ru'; form: string; updatedAt: number }
+type MarkKey = [WordMark['language'], string]
+type WordJob = Pick<WordMark, 'language' | 'word'>
+
+function markKey(language: WordMark['language'], word: string): MarkKey {
+  return [language, language === 'en' ? lemma(word) : wordKey(word)]
+}
+
+function exampleKey(text: string) {
+  return text
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{P}\s]+$/gu, '')
+}
 
 export type SavedPhrase = Cue & {
   videoId: string
@@ -39,7 +62,24 @@ export function createLibrary(name = 'luma') {
     googleUsage: 'day',
   })
   db.version(3).stores({ wordMarks: '[language+word]' })
-  const marks = db.table<WordMark, [WordMark['language'], string]>('wordMarks')
+  db.version(4)
+    .stores({ wordMarks: '[language+word],language' })
+    .upgrade(async (tx) => {
+      const table = tx.table<WordMark, MarkKey>('wordMarks')
+      const previous = await table.toArray()
+      // Multiple old forms may now share a key. Apply the newest status last.
+      previous.sort((a, b) => a.updatedAt - b.updatedAt)
+      await table.clear()
+      await table.bulkPut(
+        previous.map((mark) => ({
+          ...mark,
+          form: mark.word,
+          word: markKey(mark.language, mark.word)[1],
+          examples: [],
+        })),
+      )
+    })
+  const marks = db.table<WordMark, MarkKey>('wordMarks')
   const phrases = db.table<SavedPhrase, PhraseKey>('phrases')
   const queue = db.table<PhraseJob, string>('translationQueue')
   const translations = db.table<{ key: string; value: string }, string>('translationCache')
@@ -135,17 +175,106 @@ export function createLibrary(name = 'luma') {
     })
   }
 
+  async function setMark(
+    language: WordMark['language'],
+    word: string,
+    status: WordStatus | null,
+    details: MarkDetails = {},
+  ) {
+    const key = markKey(language, word)
+    if (status === null) {
+      await marks.delete(key)
+      return false
+    }
+    return db.transaction('rw', marks, async () => {
+      const current = await marks.get(key)
+      const translation = current?.translation?.trim() ? current.translation : details.translation
+      await marks.put({
+        language,
+        word: key[1],
+        form: current?.form ?? wordKey(word),
+        status,
+        translation,
+        examples: current?.examples ?? (details.example ? [details.example] : []),
+        updatedAt: Date.now(),
+      })
+      return !translation
+    })
+  }
+
+  // The missing field is the durable job, including for marks migrated without examples.
+  async function pendingWords(): Promise<WordJob[]> {
+    const jobs: WordJob[] = []
+    await marks.each(({ language, word, translation }) => {
+      if (!translation?.trim()) jobs.push({ language, word })
+    })
+    return jobs
+  }
+
+  async function completeWord({ language, word }: WordJob, text: string) {
+    const translation = text.replace(/\u0301/gu, '').trim()
+    if (!translation || translation.length > 16_384) return false
+    const key: MarkKey = [language, word]
+    return db.transaction('rw', marks, async () => {
+      const current = await marks.get(key)
+      if (!current || current.translation?.trim()) return false
+      await marks.update(key, { translation, updatedAt: Math.max(Date.now(), current.updatedAt + 1) })
+      return true
+    })
+  }
+
+  async function updateExample(
+    language: WordMark['language'],
+    word: string,
+    action: ExampleAction,
+    example: WordExample,
+    translation?: string,
+  ) {
+    return db.transaction('rw', marks, async () => {
+      const current = await marks.get(markKey(language, word))
+      if (!current) return { saved: false, changed: false }
+      const text = exampleKey(example.cue.text)
+      const match = current.examples.find((item) => exampleKey(item.cue.text) === text)
+      if (action === 'delete') {
+        if (
+          !match ||
+          match.videoId !== example.videoId ||
+          match.cue.startMs !== example.cue.startMs ||
+          match.cue.endMs !== example.cue.endMs
+        )
+          return { saved: !!match, changed: false }
+        current.examples = current.examples.filter((item) => item !== match)
+      } else {
+        // A lookup can finish after the user saves. Only fill missing translations
+        // from the card, and only add another context on an explicit save.
+        const append = !match && action === 'save'
+        const fillWord = !current.translation && !!translation
+        const fillLine = match && !match.translation && !!example.translation
+        if (!append && !fillWord && !fillLine) return { saved: !!match, changed: false }
+        if (append) current.examples.push(example)
+        if (fillWord) current.translation = translation
+        if (match && fillLine) match.translation = example.translation
+      }
+      current.updatedAt = Date.now()
+      await marks.put(current)
+      return { saved: action !== 'delete' && (!!match || action === 'save'), changed: true }
+    })
+  }
+
   return {
     list,
     toggle,
     async readMarks(language: WordMark['language'], words: string[]): Promise<[string, WordStatus][]> {
-      const rows = await marks.bulkGet(words.map((word) => [language, word]))
-      return rows.flatMap((row) => (row ? [[row.word, row.status]] : []))
+      const rows = await marks.bulkGet(words.map((word) => markKey(language, word)))
+      return words.flatMap((word, i) => (rows[i] ? [[word, rows[i].status]] : []))
     },
-    async setMark(language: WordMark['language'], word: string, status: WordStatus | null) {
-      if (status === null) await marks.delete([language, word])
-      else await marks.put({ language, word, status, updatedAt: Date.now() })
+    readSavedWords(language: WordMark['language']): Promise<SavedWord[]> {
+      return marks.where('language').equals(language).toArray()
     },
+    setMark,
+    pendingWords,
+    completeWord,
+    updateExample,
     complete,
     reserveGoogle,
     pending: async () => queue.orderBy('createdAt').toArray(),

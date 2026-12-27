@@ -5,7 +5,15 @@ import { isLibraryRequest } from '../library/requests'
 import { defaults, fallbackFor, type Settings } from '../library/settings'
 import { createVault } from '../translation/vault'
 import { createTranslator } from '../translation/translator'
-import { direction, isInput, providers, type KeyCommand, type LocalTranslate } from '../translation/model'
+import {
+  direction,
+  isInput,
+  keyProviders,
+  wordSelection,
+  type Failure,
+  type KeyCommand,
+  type LocalTranslate,
+} from '../translation/model'
 import { toolbarIcon } from '../ui/toolbar-icon'
 
 const retryAlarm = 'luma.pending'
@@ -39,61 +47,105 @@ export default defineBackground(() => {
   const vault = createVault()
   const translator = createTranslator(library, vault, (...args) => fetch(...args), chrome.storage.session)
 
-  // Keep the queue durable if Chrome suspends the worker between two requests.
-  // Active lookups never have to wait behind a batch of saved phrases.
-  let running = false,
-    again = false
-  async function drain() {
-    if (running) {
-      again = true
-      return
-    }
-    running = true
-    try {
-      const jobs = (await library.pending()).filter((job) => direction(job.language))
-      if (!jobs.length) {
-        await chrome.alarms.clear(retryAlarm)
+  // Each queue makes progress even if the other is waiting for a provider. On a
+  // worker restart an existing alarm may belong to either queue, until both run.
+  const unsettled = new Set(['phrases', 'words'])
+  const scheduleRetry = () => chrome.alarms.create(retryAlarm, { delayInMinutes: 5 })
+  function worker(name: string, process: () => Promise<boolean>) {
+    let running = false
+    let again = false
+    return function run() {
+      if (running) {
+        again = true
         return
       }
-      await chrome.alarms.create(retryAlarm, { delayInMinutes: 5 })
-      for (const job of jobs) {
-        const input = { kind: 'line' as const, language: job.language, text: job.text }
-        const result = await translator.translate(input, await settings(), inPlayer())
-        if ('error' in result) {
-          if (result.error === 'too-long') continue
-          if (
-            [
-              'missing-key',
-              'denied',
-              'disabled',
-              'no-page',
-              'activation',
-              'preparing',
-              'chrome-unavailable',
-            ].includes(result.error)
-          )
-            await chrome.alarms.clear(retryAlarm)
-          return
-        }
-        if (await library.complete(job, result.text)) {
-          await chrome.storage.local.set({ phrasesRevision: crypto.randomUUID() })
-        }
-      }
-      await chrome.alarms.clear(retryAlarm)
-    } finally {
-      running = false
-      if (again) {
-        again = false
-        runQueue()
-      }
+      running = true
+      unsettled.add(name)
+      void process()
+        .then((retry) => {
+          if (!retry) unsettled.delete(name)
+          if (!unsettled.size) return chrome.alarms.clear(retryAlarm)
+        })
+        .catch(scheduleRetry)
+        .finally(() => {
+          running = false
+          if (again) {
+            again = false
+            run()
+          }
+        })
     }
   }
+
+  function transient(error: Failure) {
+    return ['temporary', 'offline', 'rate', 'quota', 'storage'].includes(error)
+  }
+  const runPhrases = worker('phrases', async () => {
+    const jobs = (await library.pending()).filter((job) => direction(job.language))
+    if (!jobs.length) return false
+    await scheduleRetry()
+    for (const job of jobs) {
+      const input = { kind: 'line' as const, language: job.language, text: job.text }
+      const result = await translator.translate(input, await settings(), inPlayer())
+      if ('error' in result) {
+        if (result.error === 'too-long') continue
+        return transient(result.error)
+      }
+      if (await library.complete(job, result.text)) {
+        await chrome.storage.local.set({ phrasesRevision: crypto.randomUUID() })
+      }
+    }
+    return false
+  })
+
+  let translating = false
+  let wordRevision = 0
+  const notifyWords = () => chrome.storage.local.set({ wordMarksRevision: crypto.randomUUID() })
+  const runWords = worker('words', async () => {
+    const revision = wordRevision
+    const jobs = await library.pendingWords()
+    if (!jobs.length) return false
+    const options = await settings()
+    if (!options.enabled || !options['kino.watch']) return false
+    await scheduleRetry()
+    let retry = false
+    let changed = 0
+    translating = true
+    try {
+      await notifyWords()
+      // One lookup at a time. A miss can require an API or a language pack,
+      // but later words may still be available in the bundled dictionaries.
+      for (const job of jobs) {
+        if (wordRevision !== revision) break
+        const input = { kind: 'word' as const, language: job.language, text: job.word }
+        const result = await translator.translate(input, options, inPlayer())
+        if (wordRevision !== revision) break
+        if ('error' in result) {
+          retry ||= transient(result.error)
+        } else if (await library.completeWord(job, result.text)) {
+          if (++changed % 10 === 0) await notifyWords()
+        }
+        // Give interactive lookups priority and avoid bursts on remote services.
+        if ('error' in result || (!result.cached && !['openRussian', 'freedict'].includes(result.provider))) {
+          await new Promise((resolve) => setTimeout(resolve, 200))
+        }
+      }
+      return retry
+    } finally {
+      translating = false
+      await notifyWords()
+    }
+  })
+
   function runQueue() {
-    void drain().catch(() => chrome.alarms.create(retryAlarm, { delayInMinutes: 5 }))
+    runPhrases()
+    runWords()
   }
   async function start() {
     runQueue()
-    const { enabled } = await settings()
+    const { enabled, wordTranslator } = await settings()
+    const current = wordSelection(wordTranslator)
+    if (current !== wordTranslator) await chrome.storage.local.set({ wordTranslator: current })
     await chrome.action.setIcon({ path: toolbarIcon(enabled) })
   }
   chrome.runtime.onStartup.addListener(start)
@@ -118,8 +170,12 @@ export default defineBackground(() => {
         'myMemoryFallback',
       ].some((k) => k in changes)
     ) {
+      wordRevision++
       void translator.invalidate()
       runQueue()
+    } else if (changes.wordTranslator || changes.microsoftRegion) {
+      wordRevision++
+      runWords()
     }
   })
 
@@ -131,6 +187,7 @@ export default defineBackground(() => {
         const options = await settings()
         if (
           options.translator === 'yandex' ||
+          options.wordTranslator === 'yandex' ||
           (options.autoFallback && fallbackFor(options) === 'yandex')
         ) {
           await chrome.storage.local.set({ translationRevision: crypto.randomUUID() })
@@ -142,13 +199,14 @@ export default defineBackground(() => {
     switch (msg.type) {
       case 'vault:remove':
       case 'vault:save':
-        if (!providers.includes(msg.provider)) return { error: 'unsupported' }
+        if (!keyProviders.includes(msg.provider)) return { error: 'unsupported' }
         if (msg.type === 'vault:save') {
           if (typeof msg.key !== 'string' || !msg.key.trim()) return { error: 'missing-key' }
           await vault.save(msg.provider, msg.key)
         } else {
           await vault.remove(msg.provider)
         }
+        wordRevision++
         await translator.invalidate(true)
         break
       case 'vault:clear-cache':
@@ -169,8 +227,19 @@ export default defineBackground(() => {
     if (request.type === 'marks:read') {
       return { marks: await library.readMarks(request.language, request.words) }
     }
-    await library.setMark(request.language, request.word, request.status)
-    await chrome.storage.local.set({ wordMarksRevision: crypto.randomUUID() })
+    if (request.type === 'marks:list') {
+      const words = await library.readSavedWords(request.language)
+      return { words, translating: translating && words.some((word) => !word.translation?.trim()) }
+    }
+    if (request.type === 'marks:example') {
+      const { language, word, action, example, translation } = request
+      const result = await library.updateExample(language, word, action, example, translation)
+      if (result.changed) await notifyWords()
+      return { saved: result.saved }
+    }
+    const pending = await library.setMark(request.language, request.word, request.status, request)
+    if (pending) runWords()
+    await notifyWords()
     return { ok: true }
   }
 
@@ -181,7 +250,12 @@ export default defineBackground(() => {
       return true
     }
     if (!sender.tab || new URL(sender.url).origin !== 'https://kino.watch') return
-    if (message.type === 'marks:read' || message.type === 'marks:set') {
+    if (message.type === 'marks:retry') {
+      runWords()
+      reply({ ok: true })
+      return true
+    }
+    if (message.type.startsWith('marks:')) {
       manageMarks(message).then(reply, () => reply({ error: true }))
       return true
     }
@@ -205,10 +279,18 @@ export default defineBackground(() => {
       )
       return true
     }
-    if (message.type === 'luma:translate' && isInput(message.input)) {
+    const more = message.type === 'luma:meanings' && message.input?.kind === 'word'
+    if ((message.type === 'luma:translate' || more) && isInput(message.input)) {
       const input = message.input
       settings()
-        .then((options) => translator.translate(input, options, inPlayer(player)))
+        .then((options) =>
+          translator.translate(
+            input,
+            more ? { ...options, wordTranslator: 'freeDictionary' } : options,
+            inPlayer(player),
+            more,
+          ),
+        )
         .then(reply, () => reply({ error: 'storage' }))
       return true
     }
@@ -222,7 +304,7 @@ export default defineBackground(() => {
       (phrases) => {
         reply({ phrases })
         if (message.type === 'phrases:toggle') {
-          void chrome.storage.session.set({ localPlayer: player }).then(runQueue, runQueue)
+          void chrome.storage.session.set({ localPlayer: player }).then(runPhrases, runPhrases)
         }
       },
       () => reply({ error: true }),
