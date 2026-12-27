@@ -300,6 +300,22 @@ button:hover {
 .test-key {
   margin-block: 7px;
 }
+.open-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-top: 9px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--light);
+  border: 0;
+  border-radius: 7px;
+}
+.open-options:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
 .clear-cache button,
 .test-key {
   justify-content: center;

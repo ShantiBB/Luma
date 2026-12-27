@@ -1,0 +1,58 @@
+body { width: auto; --line: var(--stroke); --violet: var(--light); --muted: var(--dim); }
+#root { max-height: none; overflow: visible; }
+.settings-page {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px);
+  max-width: 930px;
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 80px) 28px;
+}
+aside { position: sticky; top: 28px; align-self: start; }
+aside h1 { justify-content: flex-start; margin: 0 10px 24px; }
+nav { display: grid; gap: 5px; }
+nav button {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  border: none;
+  border-radius: 9px;
+  color: var(--dim);
+  background: transparent;
+  gap: 12px;
+  padding: 11px 12px;
+  width: auto;
+  font-weight: 500;
+}
+nav button svg { flex: none; }
+nav button:hover { color: var(--ink); background: var(--hover); }
+nav button[aria-current] { color: var(--light); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+article > h1 { font-size: 26px; letter-spacing: -.03em; margin-bottom: 20px; }
+section {
+  min-width: 0;
+  background: var(--surface);
+  padding: 22px 26px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  margin-bottom: 16px;
+}
+section label { min-height: 44px; }
+section h2 { margin: 0; color: var(--ink); text-transform: none; letter-spacing: -.02em; font-size: 17px; }
+section p { margin: 6px 0 16px; }
+section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
+.preferences header, .preferences main { display: block; border: none; padding: 0; }
+.preferences header label { color: inherit; font-size: inherit; }
+.preferences .ui-language { padding-bottom: 0; border: none; }
+.preferences small { display: block; margin-block: 4px 10px; }
+.preferences .provider, .preferences .key-field, .preferences .azure-region { width: min(60%, 312px); }
+.panel-settings { display: grid; gap: 22px; }
+.panel-settings h3 { margin-bottom: 6px; }
+.panel-settings .luma-prefs summary { min-height: 44px; }
+.panel-settings .setting-number input { height: 32px; }
+.panel-settings .luma-prefs, .panel-settings .luma-phrase-buttons { margin-top: 0; }
+@media (max-width: 740px) {
+  .settings-page { grid-template-columns: 1fr; padding: 20px 12px; }
+  aside { position: static; }
+  nav { grid-template-columns: repeat(2, 1fr); }
+  section { padding: 16px; }
+}

@@ -255,6 +255,12 @@ export function Preferences({ view }: { view?: 'general' | 'translation' }) {
           )}
           {!view && <ClearCache />}
         </>}
+        {!view && (
+          <button type="button" className="open-options" data-testid="open-options"
+            onClick={() => chrome.runtime.openOptionsPage()}>
+            {ru ? 'Все настройки и данные' : 'Settings and data'} <span aria-hidden="true">↗</span>
+          </button>
+        )}
         {error && <p role="alert">{t.error}</p>}
       </main>
       {!view && (!settings.enabled || (site && !settings[site])) && (
