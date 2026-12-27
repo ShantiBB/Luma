@@ -1,7 +1,10 @@
 import type { RawCue } from '../subtitles/timeline'
+import type { Site } from '../library/sites'
 
 export interface PlayerTarget {
   player: HTMLElement
+  /** Stable area shared by the resizable native player and the sidebar. */
+  layoutRoot?: HTMLElement
   video: HTMLVideoElement
   videoId: string
 }
@@ -21,7 +24,7 @@ export interface PlayerControls {
 }
 
 export interface PlatformAdapter {
-  id: string
+  id: Site
   capabilities: {
     fullTranscript: boolean
     liveCaptions: boolean
@@ -31,6 +34,8 @@ export interface PlatformAdapter {
     customSubtitles: boolean
   }
   find(): PlayerTarget | null
+  /** Listen for site navigation and changes to the current player's controls. */
+  observe(player: HTMLElement | undefined, check: () => void): () => void
   placeControls?(
     player: HTMLElement,
     controls: PlayerControls,

@@ -11,14 +11,17 @@ import css from './player.css?inline'
 
 export async function mountPlayer(ctx: ContentScriptContext, session: Session, adapter: PlatformAdapter) {
   const { signal } = ctx
-  const { player, video } = session.target
+  const {
+    layoutRoot,
+    target: { video },
+  } = session
   const setCaptions = adapter.captions(session.target)
   const ui = await createShadowRootUi(ctx, {
     name: 'luma-player',
     css,
     inheritStyles: true,
     position: 'inline',
-    anchor: player,
+    anchor: layoutRoot,
     isolateEvents: isolatedEvents,
     onMount(container) {
       const root = createRoot(container)
@@ -38,24 +41,24 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     const rect = video.getBoundingClientRect()
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0
     const height = aspect ? Math.min(rect.height, rect.width / aspect) : rect.height
-    const padding = (rect.height - height) / 2 + player.getBoundingClientRect().bottom - rect.bottom
+    const padding = (rect.height - height) / 2 + layoutRoot.getBoundingClientRect().bottom - rect.bottom
     ui.shadowHost.style.setProperty('--luma-scale-unit', Math.max(14 / 32, height / 720) + 'px')
     ui.shadowHost.style.setProperty('--luma-video-height', height + 'px')
     ui.shadowHost.style.setProperty('--luma-video-bottom', Math.max(0, padding) + 'px')
   }
   const observer = new ResizeObserver(resize)
   observer.observe(video)
-  observer.observe(player)
+  observer.observe(layoutRoot)
   resize()
   video.addEventListener('loadedmetadata', resize, { signal })
   video.addEventListener('resize', resize, { signal })
   document.addEventListener('fullscreenchange', resize, { signal })
   const layers = new MutationObserver(() => {
     // Some players replace the contents of their container on a quality change.
-    if (player.isConnected && !ui.shadowHost.isConnected) player.append(ui.shadowHost)
+    if (layoutRoot.isConnected && !ui.shadowHost.isConnected) layoutRoot.append(ui.shadowHost)
     setCaptions(!!ui.shadow.querySelector('.luma-lines:not([data-preview]) [data-current]'))
   })
-  layers.observe(player, { childList: true, subtree: true })
+  layers.observe(layoutRoot, { childList: true, subtree: true })
   signal.addEventListener(
     'abort',
     () => {

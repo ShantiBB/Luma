@@ -20,7 +20,7 @@ type Tab = (typeof tabs)[number]
 function ResizeHandle() {
   const p = usePanelText()
   const { session } = useContext(Panel)
-  const { player } = session.target
+  const player = session.layoutRoot
   const width = useStore(session.store, (state) => state.settings.panelWidth)
   const drag = useRef<{ x: number; width: number } | undefined>(undefined)
   const [size, setSize] = useState(player.clientWidth)

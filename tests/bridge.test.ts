@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseSnapshot } from '../src/platforms/kino-watch/bridge'
+import { parseSnapshot } from '../src/platforms/bridge'
 
 test('the adapter accepts subtitle data for this session only, never raw page objects', () => {
   const snapshot = {

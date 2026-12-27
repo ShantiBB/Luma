@@ -176,6 +176,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   return {
     store,
     target,
+    layoutRoot: target.layoutRoot ?? target.player,
     positionMs,
     lines: createLineBuffer(),
     togglePhrase: (cue: Cue) => loadPhrases(cue),

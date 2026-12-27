@@ -26,7 +26,7 @@ export function sizePanel(player: HTMLElement, requested: number) {
 }
 
 export function setupPanel(session: Session, signal: AbortSignal) {
-  const { player } = session.target
+  const player = session.layoutRoot
   function reset() {
     player.removeAttribute('data-luma-panel')
     player.removeAttribute('data-luma-compact')

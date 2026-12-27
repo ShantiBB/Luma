@@ -1,5 +1,5 @@
 import type { PlatformAdapter } from '../adapter'
-import { events, parseSnapshot } from './bridge'
+import { subscribe } from '../bridge'
 import { placeControls } from './controls'
 
 export const kinoWatch: PlatformAdapter = {
@@ -18,25 +18,13 @@ export const kinoWatch: PlatformAdapter = {
     if (!player || !video) return null
     return { player, video, videoId: 'kino.watch' + location.pathname.replace(/\/+$/, '') }
   },
-  placeControls,
-  subscribe({ player }, receive) {
-    const session = crypto.randomUUID()
-    const start = () =>
-      player.dispatchEvent(new CustomEvent(events.start, { bubbles: true, detail: session }))
-    const onData = (event: Event) => {
-      if (event.target !== player) return
-      const snapshot = parseSnapshot((event as CustomEvent).detail, session)
-      if (snapshot !== undefined) receive(snapshot)
-    }
-    player.addEventListener(events.data, onData)
-    document.addEventListener(events.ready, start)
-    start()
-    return () => {
-      document.removeEventListener(events.ready, start)
-      player.removeEventListener(events.data, onData)
-      player.dispatchEvent(new CustomEvent(events.stop, { detail: session }))
-    }
+  observe(_, check) {
+    const mutations = new MutationObserver(check)
+    mutations.observe(document.documentElement, { subtree: true, childList: true })
+    return () => mutations.disconnect()
   },
+  placeControls,
+  subscribe,
   captions({ player }) {
     let hidden: HTMLElement | null = null
     let previous = '',
