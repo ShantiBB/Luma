@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { observeSettings, type Settings } from '../../library/settings'
-import { labels as t, language, translationLabels as tr } from '../../locales'
-import { Vault } from './Vault'
+import { fallbackFor, observeSettings, type Settings } from '../../library/settings'
+import { labels as t, language, providerNames, translationLabels as tr } from '../../locales'
+import { providers, type Provider } from '../../translation/model'
 import { LumaLogo } from '../../ui/LumaLogo'
+import { ClearCache, ProviderKey, useKeyStatus } from './ProviderKey'
 import './style.css'
 
 type Phrase = { startMs: number; endMs: number; text: string; translation: string | null }
@@ -118,8 +119,41 @@ function Delay({ id, label, value, save }: DelayProps) {
   )
 }
 
+function TranslatorSelect({
+  value,
+  except,
+  onChange,
+}: {
+  value: Provider
+  except?: Provider
+  onChange: (value: Provider) => void
+}) {
+  return (
+    <>
+      <label>
+        {except ? tr.fallbackTranslator : tr.translator}
+        <select
+          className="provider"
+          data-testid={except ? 'fallback-translator' : 'translator'}
+          value={value}
+          onChange={(e) => onChange(e.target.value as Provider)}
+        >
+          {providers
+            .filter((p) => p !== except)
+            .map((p) => (
+              <option value={p} key={p}>
+                {providerNames[p]}
+              </option>
+            ))}
+        </select>
+      </label>
+    </>
+  )
+}
+
 function Popup() {
   const [settings, setSettings] = useState<Settings>()
+  const { status, setStatus } = useKeyStatus(settings?.translationRevision)
   const [error, setError] = useState(false)
   useEffect(() => observeSettings(setSettings), [])
 
@@ -133,6 +167,11 @@ function Popup() {
   }
 
   if (!settings) return null
+  const { translator, autoFallback } = settings
+  const fallback = fallbackFor(settings)
+  function changeSelection(patch: Partial<Settings>) {
+    save({ translator, autoFallback, fallbackTranslator: fallback, ...patch })
+  }
   return (
     <>
       <header>
@@ -180,26 +219,52 @@ function Popup() {
           />
         </label>
         <h2>{tr.title}</h2>
+        <TranslatorSelect
+          value={translator}
+          onChange={(next) =>
+            changeSelection({
+              translator: next,
+              fallbackTranslator: next === fallback ? translator : fallback,
+            })
+          }
+        />
+        {status === null && <small role="alert">{tr.storage}</small>}
+        {status && (
+          <ProviderKey
+            key={'primary-' + translator}
+            provider={translator}
+            saved={status[translator]}
+            onChange={setStatus}
+          />
+        )}
+        {status?.configured && !status[translator] && (
+          <small className="warning">{tr.noPrimary}</small>
+        )}
         <label>
-          {tr.translator}
-          <select
-            data-testid="translator"
-            value={settings.translator}
-            onChange={(e) => save({ translator: e.target.value as Settings['translator'] })}
-          >
-            <option value="deepl">DeepL</option>
-            <option value="google">Google Translate</option>
-          </select>
-        </label>
-        <label>
-          {tr.fallback} {settings.translator === 'deepl' ? 'Google' : 'DeepL'}
+          {tr.fallback}
           <input
             type="checkbox"
             data-testid="fallback"
-            checked={settings.autoFallback}
-            onChange={(e) => save({ autoFallback: e.target.checked })}
+            checked={autoFallback}
+            onChange={(e) => changeSelection({ autoFallback: e.target.checked })}
           />
         </label>
+        {autoFallback && (
+          <TranslatorSelect
+            value={fallback}
+            except={translator}
+            onChange={(next) => changeSelection({ fallbackTranslator: next })}
+          />
+        )}
+        {autoFallback && status && (
+          <ProviderKey
+            key={'fallback-' + fallback}
+            provider={fallback}
+            saved={status[fallback]}
+            onChange={setStatus}
+          />
+        )}
+        <hr />
         <label>
           {tr.dual}
           <input
@@ -227,7 +292,7 @@ function Popup() {
           />
         )}
         {error && <p role="alert">{t.error}</p>}
-        <Vault translator={settings.translator} fallback={settings.autoFallback} />
+        <ClearCache />
       </main>
       {settings.enabled && settings['kino.watch'] ? (
         <Video />

@@ -11,7 +11,7 @@ function setup() {
   const vault = {
     get: async (provider: string) =>
       ({ deepl: 'test:fx', google: 'demo-key', yandex: 'demo-yandex' })[provider],
-    status: async () => ({ configured: true, unlocked: true }),
+    status: async () => ({ configured: true }),
   }
   const engine = createTranslator(library, vault, http)
   return { library, http, vault, engine }

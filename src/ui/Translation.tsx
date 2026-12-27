@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from 'zustand'
-import { language as locale, translationLabels } from '../locales'
+import { language as locale, providerNames, translationLabels } from '../locales'
 import { direction, type Input, type Result } from '../translation/model'
 import type { Settings } from '../library/settings'
 import type { Session } from '../session/session'
@@ -15,7 +15,6 @@ const copy =
         hide: 'Скрыть',
         loading: 'Перевод…',
         'missing-key': 'Нет ключа API. Открыть перевод на сайте',
-        locked: 'Переводчики заблокированы. Разблокируйте в Luma.',
         denied: 'Сервис отклонил запрос. Проверьте ключ и доступ к API.',
         quota: 'Лимит перевода исчерпан.',
         rate: 'Слишком много запросов. Повторите позже.',
@@ -31,7 +30,6 @@ const copy =
         hide: 'Hide',
         loading: 'Translating…',
         'missing-key': 'No API key. Open translation on the web',
-        locked: 'Unlock translators in Luma.',
         denied: 'Request denied. Check your API key and API access.',
         quota: 'Translation limit reached.',
         rate: 'Too many requests. Try again later.',
@@ -50,6 +48,7 @@ function useLookup(kind: Input['kind'], text: string | undefined, language: stri
     language,
     settings.translator,
     settings.autoFallback,
+    settings.autoFallback && settings.fallbackTranslator,
     settings.translationRevision,
   ])
   useEffect(() => {
@@ -94,7 +93,7 @@ function WebLinks({ text, language }: { text: string; language: string }) {
         Google Translate ↗
       </a>
       <a target="_blank" rel="noopener noreferrer" href={`https://translate.yandex.ru/?${yandex}`}>
-        {locale === 'ru' ? 'Яндекс' : 'Yandex'} ↗
+        {providerNames.yandex} ↗
       </a>
     </div>
   )
@@ -295,7 +294,7 @@ export function Translation({
               />
               <div className="luma-context">{text}</div>
               {result && 'text' in result && (
-                <small>{result.provider === 'deepl' ? 'DeepL' : 'Google Translate'}</small>
+                <small>{providerNames[result.provider]}</small>
               )}
             </>
           ) : result && 'text' in result ? (

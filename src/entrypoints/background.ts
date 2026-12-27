@@ -1,12 +1,12 @@
-import { toolbarIcon } from '../ui/toolbar-icon'
 import { defineBackground } from 'wxt/utils/define-background'
 import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
 import { isLibraryRequest } from '../library/requests'
-import { defaults, type Settings } from '../library/settings'
+import { defaults, fallbackFor, type Settings } from '../library/settings'
 import { createVault } from '../translation/vault'
 import { createTranslator } from '../translation/translator'
-import { direction, isInput } from '../translation/model'
+import { direction, isInput, providers, type KeyCommand } from '../translation/model'
+import { toolbarIcon } from '../ui/toolbar-icon'
 
 const retryAlarm = 'luma.pending'
 const settings = async () => (await chrome.storage.local.get(defaults)) as Settings
@@ -37,8 +37,7 @@ export default defineBackground(() => {
         const input = { kind: 'line' as const, language: job.language, text: job.text }
         const result = await translator.translate(input, await settings())
         if ('error' in result) {
-          if (['locked', 'missing-key', 'denied', 'disabled'].includes(result.error))
-            await chrome.alarms.clear(retryAlarm)
+          if (['missing-key', 'denied', 'disabled'].includes(result.error)) await chrome.alarms.clear(retryAlarm)
           return
         }
         if (await library.complete(job, result.text)) {
@@ -74,31 +73,46 @@ export default defineBackground(() => {
         path: toolbarIcon(typeof newValue === 'boolean' ? newValue : defaults.enabled),
       })
     }
-    if (['enabled', 'kino.watch', 'translator', 'autoFallback'].some((k) => k in changes)) {
+    if (
+      [
+        'enabled',
+        'kino.watch',
+        'translator',
+        'autoFallback',
+        'fallbackTranslator',
+      ].some((k) => k in changes)
+    ) {
       void translator.invalidate()
       runQueue()
     }
   })
 
-  async function manage(msg: {
-    type: string
-    password?: string
-    keys?: { deepl?: string; google?: string }
-  }) {
+  async function manage(msg: KeyCommand) {
     if (msg.type === 'vault:status') return { status: await vault.status() }
-    // Queue the lock before awaiting anything. No new call may reuse the old session.
+    if (msg.type === 'vault:test-yandex') {
+      const result = await translator.testYandex()
+      if ('ok' in result) {
+        const options = await settings()
+        if (
+          options.translator === 'yandex' ||
+          (options.autoFallback && fallbackFor(options) === 'yandex')
+        ) {
+          await chrome.storage.local.set({ translationRevision: crypto.randomUUID() })
+          runQueue()
+        }
+      }
+      return result
+    }
     switch (msg.type) {
-      case 'vault:lock':
-        await Promise.all([vault.lock(), translator.invalidate()])
-        break
-      case 'vault:reset':
-        await Promise.all([vault.reset(), translator.invalidate(true)])
-        break
-      case 'vault:unlock':
-        await vault.unlock(msg.password ?? '')
-        break
+      case 'vault:remove':
       case 'vault:save':
-        await vault.save(msg.password ?? '', msg.keys ?? {})
+        if (!providers.includes(msg.provider)) return { error: 'unsupported' }
+        if (msg.type === 'vault:save') {
+          if (typeof msg.key !== 'string' || !msg.key.trim()) return { error: 'missing-key' }
+          await vault.save(msg.provider, msg.key)
+        } else {
+          await vault.remove(msg.provider)
+        }
         await translator.invalidate(true)
         break
       case 'vault:clear-cache':
@@ -109,7 +123,7 @@ export default defineBackground(() => {
         return { error: 'storage' }
     }
     await chrome.storage.local.set({ translationRevision: crypto.randomUUID() })
-    if (msg.type === 'vault:unlock' || msg.type === 'vault:save') runQueue()
+    if (msg.type !== 'vault:clear-cache') runQueue()
     return { status: await vault.status() }
   }
 
@@ -127,12 +141,14 @@ export default defineBackground(() => {
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !sender.url || typeof message?.type !== 'string') return
     if (sender.url === chrome.runtime.getURL('popup.html') && message.type.startsWith('vault:')) {
-      manage(message).then(reply, (e) =>
-        reply({ error: ['password', 'missing-key'].includes(e?.message) ? e.message : 'storage' }),
-      )
+      manage(message).then(reply, () => reply({ error: 'storage' }))
       return true
     }
     if (!sender.tab || new URL(sender.url).origin !== 'https://kino.watch') return
+    if (message.type === 'marks:read' || message.type === 'marks:set') {
+      manageMarks(message).then(reply, () => reply({ error: true }))
+      return true
+    }
     if (sender.tab.id !== undefined && message.type === 'luma:site-icon' && typeof message.enabled === 'boolean') {
       // The tab can close while Chrome loads the icon.
       chrome.action.setIcon({ tabId: sender.tab.id, path: toolbarIcon(message.enabled) }).then(
@@ -146,10 +162,6 @@ export default defineBackground(() => {
       settings()
         .then((options) => translator.translate(input, options))
         .then(reply, () => reply({ error: 'storage' }))
-      return true
-    }
-    if (message.type === 'marks:read' || message.type === 'marks:set') {
-      manageMarks(message).then(reply, () => reply({ error: true }))
       return true
     }
     if (!isLibraryRequest(message)) return

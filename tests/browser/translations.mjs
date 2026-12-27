@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { waitForPhrase as waitForSavedPhrase, waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
 const dir = resolve('.output/chrome-mv3')
 const fixture = await readFile(new URL('../fixtures/kino-watch.html', import.meta.url), 'utf8')
 const url = 'https://kino.watch/item/view/test/s1e1'
-const fake = { deepl: 'offline-deepl:fx', google: 'offline-google', password: 'offline-password' }
+const fake = {
+  deepl: 'offline-deepl:fx',
+  google: 'offline-google',
+  yandex: 'offline-yandex',
+}
+const yandexRequest = (text, source = 'en') => ({
+  provider: 'yandex',
+  authorized: true,
+  hasFolderId: false,
+  texts: [text],
+  source,
+  target: source === 'en' ? 'ru' : 'en',
+})
 const profile = await mkdtemp(resolve('.output/translations-'))
 let context
 
@@ -37,20 +50,34 @@ try {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   assert.ok(worker.url().startsWith('chrome-extension://'))
   await worker.evaluate(
-    ({ deepl, google }) => {
+    ({ deepl, google, yandex }) => {
       self.calls = []
-      self.exhausted = false
+      self.exhausted = null
       const localFetch = self.fetch.bind(self)
       self.fetch = async (input, init) => {
         const request = new Request(input, init)
         if (request.url.startsWith(chrome.runtime.getURL('icon/'))) return localFetch(request)
         const isDeepL = request.url === 'https://api-free.deepl.com/v2/translate'
         const isGoogle = request.url === 'https://translation.googleapis.com/language/translate/v2'
-        if ((!isDeepL && !isGoogle) || request.method !== 'POST') {
+        const isYandex = request.url === 'https://translate.api.cloud.yandex.net/translate/v2/translate'
+        if ((!isDeepL && !isGoogle && !isYandex) || request.method !== 'POST') {
           self.calls.push({ provider: 'unexpected' })
           throw new Error('Unmocked network request')
         }
         const body = await request.json()
+        if (isYandex) {
+          const authorized = request.headers.get('authorization') === 'Api-Key ' + yandex
+          self.calls.push({
+            provider: 'yandex',
+            authorized,
+            hasFolderId: 'folderId' in body,
+            texts: body.texts,
+            source: body.sourceLanguageCode,
+            target: body.targetLanguageCode,
+          })
+          if (!authorized || self.exhausted === 'yandex') return Response.json({}, { status: 403 })
+          return Response.json({ translations: [{ text: 'yandex-fixture-' + body.texts[0] }] })
+        }
         const authorized = isDeepL
           ? request.headers.get('authorization') === 'DeepL-Auth-Key ' + deepl
           : request.headers.get('x-goog-api-key') === google
@@ -58,7 +85,7 @@ try {
         const provider = isDeepL ? 'deepl' : 'google'
         self.calls.push({ provider, text, authorized })
         if (!authorized) return Response.json({}, { status: 403 })
-        if (isDeepL && self.exhausted) return Response.json({}, { status: 456 })
+        if (provider === self.exhausted) return Response.json({}, { status: isDeepL ? 456 : 429 })
         const translated = provider + '-fixture-' + text
         return Response.json(
           isDeepL
@@ -67,7 +94,7 @@ try {
         )
       }
     },
-    { deepl: fake.deepl, google: fake.google },
+    fake,
   )
   const calls = () => worker.evaluate(() => self.calls)
 
@@ -81,6 +108,26 @@ try {
   const popup = await context.newPage()
   await popup.goto(new URL('/popup.html', worker.url()).href)
   const field = (id) => popup.getByTestId(id)
+  async function saveKey(provider, value = fake[provider]) {
+    const primary = await field('translator').inputValue()
+    const input = field(provider + '-key')
+    await input.fill(value)
+    await field('save-' + provider).click()
+    await field('masked-' + provider).waitFor()
+    assert.equal(await input.isVisible(), false)
+    assert.equal(await field('translator').inputValue(), primary)
+    const stored = await worker.evaluate(async () =>
+      JSON.stringify([await chrome.storage.local.get(null), await chrome.storage.session.get(null)]),
+    )
+    assert.ok(!stored.includes(value), 'Plaintext key stored in chrome.storage')
+  }
+  async function removeKey(provider) {
+    await field('edit-' + provider).click()
+    popup.once('dialog', (dialog) => dialog.accept())
+    await field('remove-' + provider).click()
+    await field('remove-' + provider).waitFor({ state: 'hidden' })
+    await field(provider + '-key').waitFor()
+  }
   await page.bringToFront()
   const tab = await popup.evaluate(
     async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id,
@@ -102,21 +149,13 @@ try {
     await ui.locator('[data-current]').hover()
     await ui.locator('[data-translate]').click()
   }
-  async function waitForPhrase(startMs, translation) {
-    await popup.waitForFunction(
-      async ({ tab, startMs, translation }) => {
-        const status = await chrome.tabs.sendMessage(tab, { type: 'luma:status' })
-        return status?.phrases.some((p) => p.startMs === startMs && p.translation === translation)
-      },
-      { tab, startMs, translation },
-      { polling: 100 },
-    )
-  }
+  const waitForPhrase = waitForSavedPhrase.bind(null, popup, tab)
 
   await seek(4.5, 'Second')
   await word.click()
   await dictionary.locator('a[href*="deepl.com"]').waitFor()
   await dictionary.locator('a[href*="translate.google."]').waitFor()
+  await dictionary.locator('a[href^="https://translate.yandex.ru/"]').waitFor()
   const mark = (status) => dictionary.locator(`[data-status="${status}"]`)
   const markedWord = (status) => ui.locator(`[data-word][data-status="${status}"]`)
   const originalBox = await word.boundingBox()
@@ -140,22 +179,16 @@ try {
   await toggleTranslation()
   await dictionary.waitFor({ state: 'hidden' })
   await line.locator('a[href*="translate.google."]').waitFor()
+  await line.locator('a[href^="https://translate.yandex.ru/"]').waitFor()
   await toggleTranslation()
   await savePhrase()
   await waitForPhrase(4000, null)
   assert.deepEqual(await calls(), [])
   console.log('PASS  manual translation links and queued favorite without keys')
 
-  await field('vault').click()
-  await field('master').fill(fake.password)
-  await field('deepl-key').fill(fake.deepl)
-  await field('google-key').fill(fake.google)
-  await field('save-keys').click()
-  await field('lock').waitFor()
+  await field('translator').selectOption('deepl')
+  await saveKey('deepl')
   await waitForPhrase(4000, 'deepl-fixture-Second.')
-  const local = await worker.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)))
-  for (const secret of Object.values(fake))
-    assert.ok(!local.includes(secret), 'Plaintext secret stored locally')
   await toggleTranslation()
   await line.filter({ hasText: 'deepl-fixture-Second.' }).waitFor()
   await word.hover()
@@ -164,26 +197,24 @@ try {
   await word.click()
   await dictionary.filter({ hasText: 'deepl-fixture-' }).waitFor()
   assert.deepEqual(await calls(), translated)
-  console.log('PASS  DeepL saved phrase, line, tooltip and dictionary via the popup vault')
+  console.log('PASS  saving the DeepL key translates a queued favorite, line, tooltip and dictionary')
 
-  await field('lock').click()
-  await field('unlock').waitFor()
   await page.reload()
   await seek(4.5, 'Second')
   await word.hover()
   await tooltip.filter({ hasText: 'deepl-fixture-' }).waitFor()
   await seek(1.7, 'First')
+  await field('fallback').check()
+  await field('fallback-translator').selectOption('google')
+  await saveKey('google')
+  await field('fallback').uncheck()
+  await removeKey('deepl')
   await savePhrase()
   await waitForPhrase(1000, null)
   assert.deepEqual(await calls(), translated)
-  await field('master').fill('incorrect')
-  await field('unlock').click()
-  await popup.getByRole('alert').waitFor()
-  await field('master').fill(fake.password)
-  await field('unlock').click()
-  await field('lock').waitFor()
+  await saveKey('deepl')
   await waitForPhrase(1000, 'deepl-fixture-First\nline.')
-  console.log('PASS  local cache while locked and queue recovery on unlock')
+  console.log('PASS  local cache after reload and queue recovery after restoring a missing primary key')
 
   await field('translator').selectOption('google')
   await field('dual').check()
@@ -193,12 +224,32 @@ try {
   await line.waitFor({ state: 'hidden' })
   console.log('PASS  switching to Google and rendering dual subtitles')
 
-  await field('translator').selectOption('deepl')
+  async function checkYandexKey(authorized) {
+    const offset = (await calls()).length
+    const testYandex = popup.locator('[data-testid="test-yandex"]:enabled')
+    await testYandex.click()
+    await testYandex.waitFor()
+    await field('key-yandex').getByRole(authorized ? 'status' : 'alert').waitFor()
+    assert.deepEqual((await calls()).slice(offset), [{ ...yandexRequest('hello'), authorized }])
+  }
+  // The explicit check uses the fallback key even while the primary is Google.
   await field('fallback').check()
+  await field('fallback-translator').selectOption('yandex')
+  await saveKey('yandex', 'offline-incorrect')
+  await checkYandexKey(false)
+  await field('edit-yandex').click()
+  assert.equal(await field('yandex-key').inputValue(), '')
+  await saveKey('yandex')
+  await checkYandexKey(true)
+  await checkYandexKey(true)
+  console.log('PASS  Yandex denial, key replacement and uncached checks without calling Google')
+
+  await field('translator').selectOption('deepl')
+  await field('fallback-translator').selectOption('google')
   await field('clear-cache').click()
-  await popup.locator('.vault [role=status]').waitFor()
+  await field('cache-status').waitFor()
   await worker.evaluate(() => {
-    self.exhausted = true
+    self.exhausted = 'deepl'
   })
   const before = (await calls()).length
   await seek(4.5, 'Second')
@@ -209,16 +260,110 @@ try {
     requests.slice(before).map((c) => c.provider),
     ['deepl', 'google'],
   )
-  assert.ok(requests.every((c) => c.authorized))
+  assert.ok(requests.slice(before).every((c) => c.authorized))
   console.log('PASS  DeepL 456 falls back to Google after clearing the cache')
 
-  popup.once('dialog', (dialog) => dialog.accept())
-  await field('reset').click()
-  await field('reset').waitFor({ state: 'hidden' })
-  await field('lock').waitFor({ state: 'hidden' })
+  await seek(1.7, 'First')
+  await field('translator').selectOption('google')
+  await field('fallback-translator').selectOption('yandex')
+  await worker.evaluate(() => {
+    self.exhausted = 'google'
+  })
+  const beforeFallback = (await calls()).length
+  await word.hover()
+  await tooltip.filter({ hasText: 'yandex-fixture-First' }).waitFor()
+  assert.deepEqual((await calls()).slice(beforeFallback), [
+    { provider: 'google', authorized: true, text: 'First' },
+    yandexRequest('First'),
+  ])
+  await page.mouse.move(5, 5)
+  await tooltip.waitFor({ state: 'hidden' })
+  console.log('PASS  Google 429 falls back to the selected Yandex translator')
+
+  await field('fallback').uncheck()
+  await removeKey('google')
+  await field('translator').selectOption('deepl')
+  await removeKey('deepl')
+  await field('translator').selectOption('yandex')
+  await field('masked-yandex').waitFor()
+  assert.equal(await field('fallback').isChecked(), false)
   await waitForPhrase(4000, 'deepl-fixture-Second.')
   assert.deepEqual(errors, [])
-  console.log('PASS  key reset preserves translated favorites')
+  console.log('PASS  deleting Google and DeepL preserves Yandex and translated favorites')
+
+  async function checkYandexCue(token, phrase) {
+    await word.filter({ hasText: token }).waitFor()
+    await word.hover()
+    await tooltip.filter({ hasText: 'yandex-fixture-' + token }).waitFor()
+    await word.click()
+    await dictionary.filter({ hasText: 'yandex-fixture-' + token }).waitFor()
+    await dictionary
+      .locator('small')
+      .filter({ hasText: /Яндекс|Yandex/ })
+      .waitFor()
+    await toggleTranslation()
+    await line.filter({ hasText: 'yandex-fixture-' + phrase }).waitFor()
+    await page.mouse.move(5, 5)
+  }
+  async function checkYandexTracks() {
+    await seek(4.5, 'Second')
+    await checkYandexCue('Second', 'Second.')
+    await page.evaluate(() => {
+      player.textTracks.selected = Object.assign(new EventTarget(), {
+        language: 'rus',
+        mode: 'showing',
+        cues: [{ startTime: 4, endTime: 6, text: 'Другой пример.' }],
+      })
+      player.textTracks.dispatchEvent(new Event('change'))
+    })
+    await checkYandexCue('Другой', 'Другой пример.')
+  }
+  const beforeYandex = (await calls()).length
+  await checkYandexTracks()
+  const liveCalls = await calls()
+  assert.deepEqual(liveCalls.slice(beforeYandex), [
+    yandexRequest('Second'),
+    yandexRequest('Second.'),
+    yandexRequest('Другой', 'ru'),
+    yandexRequest('Другой пример.', 'ru'),
+  ])
+  await page.reload()
+  await checkYandexTracks()
+  assert.deepEqual(await calls(), liveCalls)
+  assert.deepEqual(errors, [])
+  console.log('PASS  Yandex alone translates both directions and caches words and phrases across reloads')
+
+  await page.evaluate(() => {
+    player.textTracks.selected = Object.assign(new EventTarget(), {
+      language: 'eng',
+      mode: 'showing',
+      cues: [{ startTime: 7, endTime: 9, text: 'Ready now.' }],
+    })
+    player.textTracks.dispatchEvent(new Event('change'))
+  })
+  await seek(7.5, 'Ready')
+  await worker.evaluate(() => {
+    self.exhausted = 'yandex'
+  })
+  await savePhrase()
+  await waitForPopup(popup, async () => {
+    const key = 'luma.retry.yandex'
+    return (await chrome.storage.session.get(key))[key]?.error === 'denied'
+  })
+  await waitForPhrase(7000, null)
+  await worker.evaluate(() => {
+    self.exhausted = null
+  })
+  await field('test-yandex').click()
+  await field('key-yandex').getByRole('status').waitFor()
+  await waitForPhrase(7000, 'yandex-fixture-Ready now.')
+  assert.deepEqual((await calls()).slice(liveCalls.length), [
+    yandexRequest('Ready now.'),
+    yandexRequest('hello'),
+    yandexRequest('Ready now.'),
+  ])
+  assert.deepEqual(errors, [])
+  console.log('PASS  a successful Yandex access check resumes saved phrases after a permission denial')
 } finally {
   await context?.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })

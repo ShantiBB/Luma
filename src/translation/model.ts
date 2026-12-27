@@ -8,7 +8,6 @@ export type KeyCommand =
 export type Input = { kind: 'word' | 'line'; language: string; text: string }
 export type Failure =
   | 'missing-key'
-  | 'locked'
   | 'denied'
   | 'quota'
   | 'rate'

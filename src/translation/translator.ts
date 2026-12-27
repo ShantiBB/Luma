@@ -5,7 +5,7 @@ import { requestTranslation } from './providers'
 
 interface Keys {
   get(provider: Provider): Promise<string | undefined>
-  status(): Promise<{ configured: boolean; unlocked: boolean }>
+  status(): Promise<{ configured: boolean }>
 }
 
 type Cooldown = { error: Failure; until: number }
@@ -35,10 +35,7 @@ export function createTranslator(
       if (cached) return { text: cached, provider, cached: true }
       if (signal.aborted) return { error: 'disabled' }
       const key = await vault.get(provider)
-      if (!key) {
-        const { configured, unlocked } = await vault.status()
-        return { error: configured && !unlocked ? 'locked' : 'missing-key' }
-      }
+      if (!key) return { error: 'missing-key' }
       const stateKey = 'luma.retry.' + provider
       const until =
         cooldowns.get(provider) ?? ((await state?.get(stateKey))?.[stateKey] as Cooldown | undefined)
@@ -114,7 +111,7 @@ export function createTranslator(
         if (!('error' in primary) || signal.aborted || !settings.autoFallback) return primary
         const other = fallbackFor(settings)
         const secondary = await lookup(input, other, signal)
-        if ('error' in secondary && (secondary.error === 'missing-key' || secondary.error === 'locked'))
+        if ('error' in secondary && secondary.error === 'missing-key')
           return primary
         return secondary
       } catch {
