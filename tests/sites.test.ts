@@ -5,7 +5,7 @@ import { parseMarkRequest } from '../src/library/marks'
 import { createLibrary } from '../src/library/phrases'
 import { isLibraryRequest } from '../src/library/requests'
 import { defaults, type Settings } from '../src/library/settings'
-import { siteForUrl } from '../src/library/sites'
+import { siteForUrl, videoSite } from '../src/library/sites'
 import { toolbarIcon } from '../src/ui/toolbar-icon'
 
 const youtube = 'youtube.com/abcDEFG-_12'
@@ -26,6 +26,15 @@ it('accepts only HTTPS desktop player origins, including before SPA navigation',
     'invalid',
   ])
     expect(siteForUrl(url)).toBeUndefined()
+})
+
+it('accepts only kino.watch IDs that match the player pathname', () => {
+  for (const id of [kino, 'kino.watch/test', 'kino.watch/item/a%20b%23c']) {
+    expect(videoSite(id)).toBe('kino.watch')
+  }
+  for (const path of ['/', '/#x', '/video/', '/video?t=10', '/video#x', '/a/../b', '/a b']) {
+    expect(videoSite('kino.watch' + path)).toBeUndefined()
+  }
 })
 
 it('validates YouTube IDs and prevents cross-site phrase and example writes', () => {

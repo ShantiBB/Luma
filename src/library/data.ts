@@ -64,8 +64,10 @@ export function phraseJob(source: PhraseSource, createdAt: number): PhraseJob {
   return { id: crypto.randomUUID(), kind: 'phrase', videoId, language, startMs, endMs, text, createdAt }
 }
 
+export const MAX_TIMESTAMP = 8.64e15 // Largest representable JavaScript Date.
+
 export function nextUpdate(record: { updatedAt: number }) {
-  return Math.max(Date.now(), record.updatedAt + 1)
+  return Math.min(MAX_TIMESTAMP, Math.max(Date.now(), record.updatedAt + 1))
 }
 
 export function isQueued(record: WordMark | SavedPhrase) {

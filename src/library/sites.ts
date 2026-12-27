@@ -12,7 +12,11 @@ export function siteForUrl(url: string): Site | undefined {
 
 export function videoSite(id: unknown): Site | undefined {
   if (typeof id !== 'string' || id.length > 1024) return
-  if (id.startsWith('kino.watch/')) return 'kino.watch'
+  if (id.startsWith('kino.watch/') && !id.endsWith('/')) {
+    // The adapter stores the browser's pathname, without a trailing slash.
+    const page = URL.parse('https://' + id)
+    if (page && 'kino.watch' + page.pathname === id) return 'kino.watch'
+  }
   if (/^youtube\.com\/[a-zA-Z0-9_-]{11}$/.test(id)) return 'youtube.com'
 }
 

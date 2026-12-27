@@ -152,6 +152,22 @@ describe('Luma backup', () => {
     expect(save).toHaveBeenCalledWith({ ...settings, uiTheme: 'light', 'youtube.com': false })
   })
 
+  it('keeps edits and queue cancellations exportable at the maximum valid date', async () => {
+    await source.setMark('en', 'run', 'learn', { example })
+    await source.toggle(video, 'en', cue)
+    const data = JSON.parse(await source.exportBackup(defaults))
+    data.words[0].updatedAt = 8.64e15
+    data.phrases[0].updatedAt = 8.64e15
+    await target.importBackup(JSON.stringify(data))
+    await target.setMark('en', 'run', 'known')
+    await target.clearData({ queue: true })
+    const file = await target.exportBackup(defaults)
+    await source.importBackup(file, 'replace')
+    expect(await source.readSavedWords('en')).toMatchObject([{ status: 'known', cancelled: true }])
+    expect(await source.list(video)).toMatchObject([{ cancelled: true }])
+    expect((await source.stats()).queue).toBe(0)
+  })
+
   it('rejects invalid files, settings and queue links before changing any local data', async () => {
     await source.setMark('en', 'ran', 'learn', { example })
     await source.toggle(another, 'en', cue)
@@ -178,8 +194,14 @@ describe('Luma backup', () => {
       { words: [{ ...word, language: 'eng' }] },
       { words: [{ ...word, form: 'book' }] },
       { words: [{ ...word, updatedAt: -1 }] },
+      { words: [{ ...word, updatedAt: 8.64e15 + 1 }] },
       { words: [{ ...word, status: 'bad' }] },
       { words: [{ ...word, examples: [{ ...example, cue: { ...cue, endMs: 1 } }] }] },
+      { words: [{ ...word, examples: [{ ...example, videoId: 'kino.watch/' }] }] },
+      {
+        phrases: [{ ...phrase, videoId: 'kino.watch/#x' }],
+        queue: [wordJob, { ...phraseJob, videoId: 'kino.watch/#x' }],
+      },
       { phrases: [{ ...phrase, videoId: 'other/video' }] },
       { phrases: [{ ...phrase, text: ' ' }] },
       { phrases: [{ ...phrase, endMs: null }] },

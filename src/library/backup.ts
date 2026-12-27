@@ -4,6 +4,7 @@ import {
   exampleKey,
   isQueued,
   markKey,
+  MAX_TIMESTAMP,
   phraseJob,
   type LibraryTables,
   type PhraseKey,
@@ -33,7 +34,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function timestamp(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= MAX_TIMESTAMP
 }
 
 function text(value: unknown, limit = 16_384): value is string {
