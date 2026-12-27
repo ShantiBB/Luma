@@ -53,6 +53,8 @@ export function parseSnapshot(raw: unknown, session: string): TrackSnapshot | nu
       trackId: data.trackId,
       language: data.language,
       rows: data.rows,
+      ...(data.complete === true && { complete: true as const }),
+      ...(data.loadFailed === true && { loadFailed: true as const }),
       ...(data.supplemental === true && { supplemental: true as const }),
     }
   } catch {

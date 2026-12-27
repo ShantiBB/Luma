@@ -16,6 +16,7 @@ type View = {
   canPrevious: boolean
   canNext: boolean
   rows: readonly Cue[]
+  complete: boolean
   language: string
   error: ErrorCode | null
   phrases: SavedPhrase[]
@@ -45,6 +46,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     canPrevious: false,
     canNext: false,
     rows: [],
+    complete: false,
     language: '',
     error: null,
     phrases: [],
@@ -150,14 +152,17 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
 
   const unsubscribe = adapter.subscribe(target, (snapshot) => {
     const id = snapshot?.trackId ?? null
+    const changed = id !== trackId || store.getState().language !== (snapshot?.language ?? '')
     if (snapshot?.supplemental) {
-      if (id === trackId && snapshot.language === store.getState().language && extra.merge(snapshot.rows)) {
+      if (changed) return
+      if (snapshot.complete) store.setState({ complete: true })
+      if (extra.merge(snapshot.rows)) {
         store.setState({ rows: transcript(timeline.cues, extra.cues) })
         renderTime()
       }
       return
     }
-    if (id !== trackId || store.getState().language !== (snapshot?.language ?? '')) {
+    if (changed) {
       timeline.reset()
       extra.reset()
       pinned = null
@@ -173,7 +178,11 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
         playback.correct(previous, next)
       })
     }
-    store.setState({ rows: transcript(timeline.cues, extra.cues), language: snapshot?.language ?? '' })
+    store.setState({
+      rows: transcript(timeline.cues, extra.cues),
+      language: snapshot?.language ?? '',
+      complete: snapshot?.complete === true || (!changed && store.getState().complete),
+    })
     tick()
   })
   for (const event of ['playing', 'pause', 'seeking', 'seeked', 'timeupdate', 'loadedmetadata', 'ended']) {

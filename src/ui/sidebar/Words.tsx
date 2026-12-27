@@ -55,7 +55,7 @@ function Library({
   all: boolean
 }) {
   const p = usePanelText()
-  const { savedWords, translating, notify } = useContext(Panel)
+  const { savedWords, translating, session } = useContext(Panel)
   const { counts, sections } = library
   const missing = sections.some(({ entries }) =>
     entries.some((entry) => !entry.translation && (!filter || entry.status === filter)),
@@ -66,7 +66,7 @@ function Library({
         <button
           data-retry-words=""
           onClick={(event) => {
-            if (event.isTrusted) void retryWordTranslations().catch(() => notify('unavailable'))
+            if (event.isTrusted) void retryWordTranslations().catch(session.saveFailed)
           }}
         >
           {p.retryWords}
@@ -101,6 +101,7 @@ export function Words({ rewind }: { rewind: () => void }) {
   const labels = useLabels()
   const { session, language, savedWords } = useContext(Panel)
   const rows = useStore(session.store, (state) => state.rows)
+  const complete = useStore(session.store, (state) => state.complete)
   const canRank = direction(language)?.source === 'en'
   const [view, setView] = useState<View>(canRank ? 'rank' : 'video')
   const [all, setAll] = useState(false)
@@ -193,6 +194,9 @@ export function Words({ rewind }: { rewind: () => void }) {
               ),
           )}
         </div>
+        {!complete && rows.length > 0 && !(library && all) && (
+          <small data-partial-transcript="" role="status">{labels.loadedPart}</small>
+        )}
       </div>
       {library ? (
         <Library library={library} all={all} filter={filter} />

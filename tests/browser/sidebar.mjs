@@ -506,6 +506,9 @@ try {
   )
 
   await tab('words').click()
+  const partial = panel.locator('[data-partial-transcript]')
+  await partial.waitFor()
+  assert.match(await partial.innerText(), /По загруженной части|Based on loaded subtitles only/)
   await view('library').click()
   await allWords.check()
   await saved.locator('[data-status="known"]').waitFor()
@@ -534,6 +537,8 @@ try {
   }, cdn)
   await saved.locator('[data-status="known"]').waitFor()
   assert.deepEqual(fetched, [0, 1])
+  await partial.waitFor({ state: 'detached' })
+  console.log('PASS  word counts are marked as partial until every subtitle segment is processed')
   assert.equal(await panel.locator('[data-saved-word]').count(), 1)
   assert.equal(await panel.locator('.panel-section h3 span').first().innerText(), '1')
   await checkStatusCounts(0, 1)

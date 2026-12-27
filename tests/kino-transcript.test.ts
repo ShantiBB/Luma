@@ -29,7 +29,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('only reads the selected VOD track on the expected subtitle CDN path', () => {
   const { player, playlist, fragments } = fixture()
-  expect(transcriptPlan(player, track, native)?.missing).toEqual(fragments.slice(1))
+  expect(transcriptPlan(player, track, native)?.remaining).toEqual(fragments.slice(1))
   expect(transcriptPlan(player, { ...track, label: 'ENG #28' }, native)).toBeUndefined()
   expect(transcriptPlan(player, { ...track, language: 'rus' }, native)).toBeUndefined()
   playlist.details.live = true
@@ -59,11 +59,33 @@ it('keeps processing later parts after an unavailable one and applies the measur
     .mockResolvedValueOnce(new Response(late))
   vi.stubGlobal('fetch', http)
   const deliver = vi.fn()
-  await readTranscript(plan, native, new AbortController().signal, deliver)
+  expect(await readTranscript(plan, native, new AbortController().signal, deliver)).toBe('failed')
   expect(http).toHaveBeenCalledTimes(3)
   for (const [, init] of http.mock.calls)
     expect(init).toMatchObject({ credentials: 'omit', redirect: 'error' })
   expect(deliver).toHaveBeenCalledExactlyOnceWith([{ startTime: 1204, endTime: 1205, text: 'Late' }])
+})
+
+it('confirms every part, including parts with two known lines and extra lines in the reference', async () => {
+  const { player } = fixture()
+  const partial = [
+    ...native,
+    { startTime: 601, endTime: 602, text: 'Here' },
+    { startTime: 603, endTime: 604, text: 'There' },
+  ]
+  const http = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(reference + '\n\n00:00:05.100 --> 00:00:06.100\nMore'))
+    .mockResolvedValueOnce(new Response('WEBVTT\n\n00:10:06.100 --> 00:10:07.100\nHidden'))
+    .mockResolvedValueOnce(new Response(late))
+  vi.stubGlobal('fetch', http)
+  const lines: string[] = []
+  const plan = transcriptPlan(player, track, partial)!
+  const status = await readTranscript(plan, partial, new AbortController().signal, (rows) => {
+    lines.push(...rows.map((row) => row.text))
+  })
+  expect(lines).toEqual(['More', 'Hidden', 'Late'])
+  expect(status).toBe('complete')
 })
 
 it('stays on the native transcript when timing cannot be calibrated', async () => {
@@ -79,6 +101,31 @@ it('stays on the native transcript when timing cannot be calibrated', async () =
   )
   expect(http).toHaveBeenCalledTimes(1)
   expect(deliver).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('reports final HLS coverage without adding phantom rows (offline: %s)', async (offline) => {
+  const { player } = fixture()
+  const http = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(reference))
+    .mockResolvedValueOnce(offline ? new Response(null, { status: 503 }) : new Response('WEBVTT\n\n'))
+    .mockResolvedValueOnce(new Response(late))
+  vi.stubGlobal('fetch', http)
+  const emit = vi.fn()
+  const stop = observeKinoTrack(player, emit)
+  try {
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledTimes(3))
+    expect(emit.mock.calls[1]![0].rows).toEqual([{ startTime: 1204, endTime: 1205, text: 'Late' }])
+    expect(emit.mock.calls[2]![0]).toEqual({
+      trackId: emit.mock.calls[0]![0].trackId,
+      language: 'eng',
+      supplemental: true,
+      rows: [],
+      ...(offline ? { loadFailed: true } : { complete: true }),
+    })
+  } finally {
+    stop()
+  }
 })
 
 it('defers requests until opening the panel and cancels outstanding work on close', async () => {

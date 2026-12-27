@@ -13,8 +13,12 @@ export interface TrackSnapshot {
   trackId: string
   language: string
   rows: RawCue[]
+  /** Confirmed only after processing all parts of this track. */
+  complete?: true
   /** Additional transcript rows for browsing, never a playback clock source. */
   supplemental?: true
+  /** One or more supplemental segments could not be fetched. */
+  loadFailed?: true
 }
 
 export interface PlayerControls {

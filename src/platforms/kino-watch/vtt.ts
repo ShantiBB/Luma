@@ -9,31 +9,40 @@ function toSeconds(timestamp: string) {
 }
 
 // kino.watch uses absolute WebVTT timestamps. Leave markup and entities for Timeline.
-export function parseVtt(source: string): RawCue[] {
-  if (source.length > 1_000_000) return []
+export function parseVtt(source: string) {
+  const invalid = { cues: [], complete: false }
+  if (source.length > 1_000_000) return invalid
   const blocks = source
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .split(/\n(?:[ \t]*\n)+/)
-  if (!/^WEBVTT(?:[ \t\n]|$)/.test(blocks[0]!)) return []
+  if (!/^WEBVTT(?:[ \t\n]|$)/.test(blocks[0]!) || blocks[0]!.includes('-->')) return invalid
   const cues: RawCue[] = []
+  let complete = true
   for (let i = 1; i < blocks.length; i++) {
+    if (!blocks[i]!.trim()) continue
     const lines = blocks[i]!.split('\n')
     if (/^(?:NOTE|STYLE|REGION)(?:[ \t]|$)/.test(lines[0]!)) continue
     const index = lines[0]!.includes('-->') ? 0 : 1
     const times = timing.exec(lines[index] ?? '')
-    if (!times) continue
+    if (!times) {
+      complete = false
+      continue
+    }
     const startTime = toSeconds(times[1]!)
     const endTime = toSeconds(times[2]!)
     const text = lines
       .slice(index + 1)
       .join('\n')
       .replace(/\n$/, '')
-    if (endTime <= startTime || !text.trim() || text.length > 16_384) continue
-    if (cues.length >= 5_000) return []
+    if (endTime <= startTime || !text.trim() || text.length > 16_384) {
+      complete = false
+      continue
+    }
+    if (cues.length >= 5_000) return invalid
     cues.push({ startTime, endTime, text })
   }
-  return cues
+  return { cues, complete }
 }
 
 // Repeated dialogue cannot uniquely identify a point on the player's clock.

@@ -27,6 +27,7 @@ export function observeKinoTrack(
   let unwatchList: (() => void) | undefined
   let unwatchTrack: (() => void) | undefined
   let preload: AbortController | undefined
+  let complete = false
 
   // Keep the site's internal identifiers in the page world. A named cue may
   // be replaced with a new object; unnamed cues can also be edited in place.
@@ -60,13 +61,13 @@ export function observeKinoTrack(
 
   function fillGaps() {
     if (!player.hasAttribute?.('data-luma-panel')) return cancelPreload()
-    if (preload || !track || !previous) return
+    if (complete || preload || !track || !previous) return
     const plan = transcriptPlan(player, track, previous.rows)
     if (!plan) return
     const { trackId, language, rows } = previous
     preload = new AbortController()
     const { signal } = preload
-    void readTranscript(plan, rows, signal, (additional) => {
+    function publish(additional: RawCue[], status?: 'complete' | 'failed') {
       if (
         signal.aborted ||
         stopped ||
@@ -75,10 +76,22 @@ export function observeKinoTrack(
         previous.language !== language
       )
         return
-      emit({ trackId, language, rows: additional, supplemental: true })
-    }).catch(() => {
-      // Unsupported or unavailable CDN resources leave native cues intact.
-    })
+      if (status === 'complete') complete = true
+      emit({
+        trackId,
+        language,
+        rows: additional,
+        supplemental: true,
+        ...(status === 'complete' && { complete: true }),
+        ...(status === 'failed' && { loadFailed: true }),
+      })
+    }
+    void readTranscript(plan, rows, signal, publish).then(
+      (status) => {
+        if (status === 'complete' || status === 'failed') publish([], status)
+      },
+      () => publish([], 'failed'),
+    )
   }
 
   function watch(target: EventTarget | null | undefined, events: string[]) {
@@ -123,7 +136,10 @@ export function observeKinoTrack(
       unchanged(previous.rows, cues)
     )
       return fillGaps()
-    if (previous?.language !== track.language) cancelPreload()
+    if (previous?.trackId !== trackId || previous.language !== track.language) {
+      cancelPreload()
+      complete = false
+    }
     const rows = Array.from(cues, (cue) => ({
       id: cueId(cue),
       startTime: cue.startTime,

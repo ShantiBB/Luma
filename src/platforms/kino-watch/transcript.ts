@@ -45,8 +45,7 @@ export function transcriptPlan(
   )
     return
   const parts = selected.details.fragments
-  if (!Array.isArray(parts) || parts.length < 2 || parts.length > 32 || rows.length < 2) return
-  const missing: Fragment[] = []
+  if (!Array.isArray(parts) || !parts.length || parts.length > 32 || rows.length < 2) return
   let reference: Fragment | undefined
   let most = 1
   for (const part of parts) {
@@ -62,18 +61,18 @@ export function transcriptPlan(
     // A crossing cue can occur in two adjacent segments. Count interior starts only.
     let count = 0
     for (const cue of rows) if (cue.startTime >= part.start && cue.startTime < part.end) count++
-    if (count < 2) missing.push(part)
     if (count > most) {
       most = count
       reference = part
     }
   }
-  if (reference && missing.length) return { reference, missing }
+  // Two native cues are enough to calibrate a clock, never to prove coverage.
+  if (reference) return { reference, remaining: parts.filter((part) => part !== reference) }
 }
 
 async function segment(part: Fragment, signal: AbortSignal) {
   const url = part.url
-  if (!subtitleUrl(url)) return []
+  if (!subtitleUrl(url)) return
   const response = await fetch(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     credentials: 'omit',
@@ -81,7 +80,7 @@ async function segment(part: Fragment, signal: AbortSignal) {
     redirect: 'error',
     cache: 'force-cache',
   })
-  if (!response.ok || !response.body) return []
+  if (!response.ok || !response.body) return
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let text = ''
@@ -92,7 +91,7 @@ async function segment(part: Fragment, signal: AbortSignal) {
     bytes += value.byteLength
     if (bytes > 1_000_000) {
       await reader.cancel()
-      return []
+      return
     }
     text += decoder.decode(value, { stream: true })
   }
@@ -106,19 +105,31 @@ export async function readTranscript(
   deliver: (rows: RawCue[]) => void,
 ) {
   if (signal.aborted) return
-  const sample = await segment(plan.reference, signal)
-  const offset = trackOffset(sample, native)
-  if (offset === undefined) return
-  for (const part of plan.missing) {
+  const sample = await segment(plan.reference, signal).catch(() => undefined)
+  if (!sample) return 'failed'
+  const offset = trackOffset(sample.cues, native)
+  if (offset === undefined) return 'partial'
+  const key = (cue: RawCue) => Math.round(cue.startTime * 1000) + ':' + Math.round(cue.endTime! * 1000)
+  const known = new Set(native.filter((cue) => cue.endTime !== null).map(key))
+  let failed = false
+  let complete = true
+  for (const part of [plan.reference, ...plan.remaining]) {
     if (signal.aborted) return
     // A failed segment must not prevent later ones or native subtitle updates.
-    const cues = await segment(part, signal).catch(() => [])
-    if (!cues.length || signal.aborted) continue
-    // Only absolute timestamps on this track's clock are usable for replay.
-    if (!cues.some((cue) => cue.startTime >= part.start && cue.startTime < part.end)) continue
-    const rows = cues
+    const data = part === plan.reference ? sample : await segment(part, signal).catch(() => undefined)
+    if (signal.aborted) return
+    if (!data) {
+      failed = true
+      continue
+    }
+    // A valid silent segment is complete. Malformed or off-clock cues are not.
+    const matching = data.cues
       .filter((cue) => cue.startTime < part.end && cue.endTime !== null && cue.endTime > part.start)
+    if (!data.complete || matching.length !== data.cues.length) complete = false
+    const rows = matching
       .map((cue) => ({ startTime: cue.startTime + offset, endTime: cue.endTime! + offset, text: cue.text }))
+      .filter((cue) => !known.has(key(cue)))
     if (rows.length) deliver(rows)
   }
+  return failed ? 'failed' : complete ? 'complete' : 'partial'
 }

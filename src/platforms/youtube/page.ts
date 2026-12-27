@@ -124,7 +124,10 @@ export function youtubeTracks() {
     const trackId = JSON.stringify(source)
     const existing = tracks.findIndex(({ snapshot }) => snapshot.trackId === trackId)
     if (existing >= 0) tracks.splice(existing, 1)
-    tracks.unshift({ source, snapshot: { trackId, language: source.translated || source.lang, rows } })
+    tracks.unshift({
+      source,
+      snapshot: { trackId, language: source.translated || source.lang, rows, complete: true },
+    })
     if (tracks.length > 3) tracks.pop()
     refresh?.()
   }

@@ -78,6 +78,27 @@ it('steps from the pinned phrase even when the playback clock has entered the ne
   session.dispose()
 })
 
+it('confirms completeness only for the current track and keeps it through native updates', () => {
+  const { session, update } = setup()
+  const { getState } = session.store
+  const track = { trackId: 'en', language: 'eng', rows: [] }
+  const done = { ...track, supplemental: true, complete: true } as const
+  expect(getState().complete).toBe(false)
+  update(done)
+  expect(getState().complete).toBe(true)
+  update(track)
+  expect(getState().complete).toBe(true)
+  update({ ...track, trackId: 'second' })
+  expect(getState().complete).toBe(false)
+  update(done)
+  expect(getState().complete).toBe(false)
+  update({ ...track, complete: true })
+  expect(getState().complete).toBe(true)
+  update(null)
+  expect(getState().complete).toBe(false)
+  session.dispose()
+})
+
 it('disables steps when the track disappears or the platform cannot seek', () => {
   for (const seek of [true, false]) {
     const { video, session, update } = setup(seek)

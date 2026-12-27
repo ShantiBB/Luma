@@ -31,6 +31,7 @@ const ru = {
   repeatPhrase: 'Повторить фразу',
   unavailable: 'Избранное недоступно',
   playbackFailed: 'Не удалось продолжить воспроизведение',
+  loadedPart: 'По загруженной части',
 }
 
 const en: typeof ru = {
@@ -62,6 +63,7 @@ const en: typeof ru = {
   repeatPhrase: 'Replay phrase',
   unavailable: 'Favorites unavailable',
   playbackFailed: 'Could not resume playback',
+  loadedPart: 'Based on loaded subtitles only',
 }
 
 // The popup and each content script have their own store. All React roots on

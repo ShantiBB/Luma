@@ -22,10 +22,13 @@ it('reads absolute WebVTT timings, identifiers and multiline text without render
     '01:03:07.005 --> 01:03:10.000',
     'Later.',
   ].join('\r\n')
-  expect(parseVtt(source)).toEqual([
-    { startTime: 1200.7, endTime: 1201.701, text: '<i>Here</i>\n&amp; there.' },
-    { startTime: 3787.005, endTime: 3790, text: 'Later.' },
-  ])
+  expect(parseVtt(source)).toEqual({
+    complete: true,
+    cues: [
+      { startTime: 1200.7, endTime: 1201.701, text: '<i>Here</i>\n&amp; there.' },
+      { startTime: 3787.005, endTime: 3790, text: 'Later.' },
+    ],
+  })
 })
 
 it('skips malformed blocks and prevents oversized cues and non-WebVTT documents', () => {
@@ -38,11 +41,16 @@ it('skips malformed blocks and prevents oversized cues and non-WebVTT documents'
     '00:00:02.000 --> 00:00:03.000\n' + 'x'.repeat(16_385),
     valid,
   ]
-  expect(parseVtt('WEBVTT\n\n' + blocks.join('\n\n') + '\n')).toEqual([
-    { startTime: 3.212, endTime: 4.505, text: 'Good.' },
-  ])
-  expect(parseVtt('<html>\n\n' + valid)).toEqual([])
-  expect(parseVtt('WEBVTT\n\n' + valid + '\n\n' + 'x'.repeat(1_000_000))).toEqual([])
+  expect(parseVtt('WEBVTT\n\n' + blocks.join('\n\n') + '\n')).toEqual({
+    complete: false,
+    cues: [{ startTime: 3.212, endTime: 4.505, text: 'Good.' }],
+  })
+  expect(parseVtt('<html>\n\n' + valid)).toEqual({ complete: false, cues: [] })
+  expect(parseVtt('WEBVTT\n\n' + valid + '\n\n' + 'x'.repeat(1_000_000))).toEqual({
+    complete: false,
+    cues: [],
+  })
+  expect(parseVtt('WEBVTT\n\n')).toEqual({ complete: true, cues: [] })
 })
 
 const segment = [
