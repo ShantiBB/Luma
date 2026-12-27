@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from 're
 import { useStore } from 'zustand'
 import type { Session } from '../../session/session'
 import { requestPhrases } from '../../library/requests'
-import type { Cue } from '../../subtitles/timeline'
+import { interval, type Cue } from '../../subtitles/timeline'
 import { updateExample, type SavedWord } from '../../library/marks'
 import { useLabels } from '../../locales'
 import { direction } from '../../translation/model'
@@ -10,10 +10,6 @@ import { lemma, splitWords } from '../../vocabulary/words'
 import { useLookup, type PanelLookup, type Selection } from '../Translation'
 import { Icon } from './Icon'
 import { usePanelText } from './labels'
-
-export function interval(cue: Cue) {
-  return cue.startMs + ':' + cue.endMs
-}
 
 export type PanelSelection = Selection & {
   cue: Cue
@@ -147,8 +143,9 @@ export const Line = memo(function Line({
   const { session, savedLines, inspect, copy } = panel
   const savedWords = panel.wordsByLanguage.get(language ?? panel.language)
   const dual = useStore(session.store, (state) => state.settings.dualSubtitles)
-  const saving = useStore(session.store, (state) => state.saving)
-  const saved = savedLines.has(interval(cue))
+  const key = interval(cue)
+  const saving = useStore(session.store, (state) => !state.savingPhrases || state.savingPhrases.has(key))
+  const saved = savedLines.has(key)
   const label = saved ? labels.removePhrase : labels.savePhrase
   function select(anchor: HTMLElement, expanded: boolean) {
     const line = anchor.closest('.panel-copy')?.querySelector<HTMLElement>('[data-line-translation]')

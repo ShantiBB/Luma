@@ -1,7 +1,8 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { deleteExample, retryWordTranslations, setMark, type SavedWord } from '../../library/marks'
 import type { WordGroup } from '../../vocabulary/words'
-import { Panel, Line, interval } from './Line'
+import { interval } from '../../subtitles/timeline'
+import { Panel, Line } from './Line'
 import { Icon } from './Icon'
 import { usePanelText } from './labels'
 

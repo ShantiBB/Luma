@@ -1,8 +1,8 @@
 import { memo, useContext, useState } from 'react'
 import { useStore } from 'zustand'
 import { useLabels } from '../../locales'
-import type { Cue } from '../../subtitles/timeline'
-import { Panel, Line, interval, Visibility } from './Line'
+import { interval, type Cue } from '../../subtitles/timeline'
+import { Panel, Line, Visibility } from './Line'
 import { usePanelText } from './labels'
 
 // A film can contain thousands of lines. Lay out plain text immediately,

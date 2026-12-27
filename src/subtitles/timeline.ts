@@ -1,6 +1,10 @@
 export type RawCue = { id?: string; startTime: number; endTime: number | null; text: string }
 export type Cue = { startMs: number; endMs: number | null; text: string }
 
+export function interval(cue: Cue) {
+  return cue.startMs + ':' + cue.endMs
+}
+
 type Frame = {
   active: readonly Cue[]
   latest: Cue | undefined

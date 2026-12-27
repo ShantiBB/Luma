@@ -1,5 +1,5 @@
 import { createStore } from 'zustand/vanilla'
-import { Timeline, type Cue } from '../subtitles/timeline'
+import { interval, Timeline, type Cue } from '../subtitles/timeline'
 import { createPlayback } from '../playback/controller'
 import type { PlatformAdapter, PlayerTarget } from '../platforms/adapter'
 import type { Settings } from '../library/settings'
@@ -28,7 +28,7 @@ type View = {
   notices: Notice[]
   phrases: SavedPhrase[]
   wordMarksRevision: number
-  saving: boolean
+  savingPhrases: ReadonlySet<string> | null
   settings: Settings
 }
 
@@ -36,7 +36,6 @@ type View = {
 // the previous part, and the player later supplies the same intervals itself.
 function transcript(native: readonly Cue[], extra: readonly Cue[]) {
   if (!extra.length) return native
-  const interval = (cue: Cue) => cue.startMs + ':' + cue.endMs
   const seen = new Set(native.map(interval))
   const missing = extra.filter((cue) => !seen.has(interval(cue)))
   return missing.length ? [...native, ...missing].sort((a, b) => a.startMs - b.startMs) : native
@@ -59,7 +58,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     notices: [],
     phrases: [],
     wordMarksRevision: 0,
-    saving: true,
+    savingPhrases: null,
     settings,
   }))
   const listeners = new AbortController()
@@ -82,23 +81,35 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     notifications.show(storageFailure(error) === 'space' ? 'space' : 'saveFailed')
   }
 
-  async function loadPhrases(cue?: Cue) {
-    if (ended || (cue && store.getState().saving)) return
-    store.setState({ saving: true })
+  // Each response contains the entire list. Apply reads and writes in order
+  // while disabling only the intervals that have a pending toggle.
+  let phraseQueue = Promise.resolve()
+  function loadPhrases(cue?: Cue) {
+    const { savingPhrases, language } = store.getState()
+    const key = cue && interval(cue)
+    if (ended || (key && (!savingPhrases || savingPhrases.has(key)))) return Promise.resolve()
+    if (key) store.setState({ savingPhrases: new Set(savingPhrases).add(key) })
     const { videoId } = target
-    try {
-      const phrases = await requestPhrases(
-        cue
-          ? { type: 'phrases:toggle', videoId, language: store.getState().language, cue }
-          : { type: 'phrases:list', videoId },
-      )
-      if (!ended) store.setState({ phrases })
-    } catch (error) {
-      if (cue) saveFailed(error)
-      else notifications.show('unavailable')
-    } finally {
-      if (!ended) store.setState({ saving: false })
-    }
+    phraseQueue = phraseQueue.then(async () => {
+      if (ended && !cue) return
+      try {
+        const phrases = await requestPhrases(cue
+          ? { type: 'phrases:toggle', videoId, language, cue }
+          : { type: 'phrases:list', videoId })
+        if (!ended) store.setState({ phrases })
+      } catch (error) {
+        if (ended) return
+        if (cue) saveFailed(error)
+        else notifications.show('unavailable')
+      } finally {
+        if (!ended && (key || !store.getState().savingPhrases)) {
+          const pending = new Set(store.getState().savingPhrases)
+          if (key) pending.delete(key)
+          store.setState({ savingPhrases: pending })
+        }
+      }
+    })
+    return phraseQueue
   }
   void loadPhrases()
   const unsubscribeLibrary = observeLocalChanges((changes) => {

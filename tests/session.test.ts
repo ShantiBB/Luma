@@ -69,6 +69,30 @@ it('keeps native captions hidden around cue boundaries without extending the dis
   session.dispose()
 })
 
+it('locks only pending stars, skips duplicate clicks and applies full favorite lists in order', async () => {
+  const { session } = setup()
+  await vi.advanceTimersByTimeAsync(0)
+  const { getState } = session.store
+  const [first, second] = getState().rows
+  const response = Promise.withResolvers<unknown>()
+  const send = vi.fn().mockReturnValueOnce(response.promise).mockResolvedValue({ phrases: [first, second] })
+  chrome.runtime.sendMessage = send
+  const one = session.togglePhrase(first!)
+  expect(getState().savingPhrases).toEqual(new Set(['1000:2000']))
+  const duplicate = session.togglePhrase({ ...first!, text: 'Corrected' })
+  const two = session.togglePhrase(second!)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(getState().savingPhrases).toEqual(new Set(['1000:2000', '2000:3000']))
+  expect(send).toHaveBeenCalledTimes(1)
+  response.resolve({ phrases: [first] })
+  await Promise.all([one, duplicate, two])
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls.map(([request]) => request.cue)).toEqual([first, second])
+  expect(getState().phrases).toEqual([first, second])
+  expect(getState().savingPhrases).toEqual(new Set())
+  session.dispose()
+})
+
 it('distinguishes a full store from other phrase write failures even with notices turned off', async () => {
   const { session, video } = setup()
   session.configure({ ...defaults, infoNotifications: false })

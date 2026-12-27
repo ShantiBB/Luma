@@ -244,10 +244,41 @@ try {
   await waitForScroll(true)
   await worker.evaluate(() => chrome.storage.local.set({ dualSubtitles: false }))
   await first.getByText('ru-Run, run!', { exact: true }).waitFor({ state: 'hidden' })
-  await first.hover()
-  await first.locator('[data-panel-star]').click()
-  await first.locator('[data-panel-star][aria-pressed="true"]').waitFor()
   console.log('PASS  dual subtitles share cached translations with the overlay and skip offscreen rows')
+
+  async function toggleFirstStar(pressed) {
+    await first.hover()
+    // Saving can finish before click() returns. Check sibling stars at every intermediate render.
+    const watch = await panel.evaluateHandle((panel) => {
+      let flash = null
+      function inspect() {
+        const stars = panel.querySelectorAll('[data-panel-star]')
+        if (stars.length < 2) throw new Error('Expected other transcript stars')
+        for (let i = 1; i < stars.length; i++) {
+          const star = stars[i]
+          const opacity = getComputedStyle(star).opacity
+          const pressed = star.getAttribute('aria-pressed')
+          if (opacity !== '0' || pressed !== 'false' || star.disabled)
+            flash ??= { row: i + 1, opacity, pressed, disabled: star.disabled }
+        }
+      }
+      inspect()
+      const observer = new MutationObserver(inspect)
+      observer.observe(panel, { subtree: true, attributes: true, childList: true })
+      return () => {
+        observer.disconnect()
+        inspect()
+        return flash
+      }
+    })
+    await first.locator(`[data-panel-star][aria-pressed="${!pressed}"]`).click()
+    await first.locator(`[data-panel-star][aria-pressed="${pressed}"]:enabled`).waitFor()
+    const flash = await watch.evaluate((stop) => stop())
+    await watch.dispose()
+    assert.deepEqual(flash, null, 'Toggling one star must leave other unsaved stars hidden and enabled')
+  }
+  await toggleFirstStar(true)
+  console.log('PASS  starring a subtitle leaves other stars hidden throughout the save')
 
   await tab('words').click()
   assert.equal(await view('rank').getAttribute('aria-pressed'), 'true')
@@ -403,9 +434,7 @@ try {
   await learned.click()
   await saved.waitFor()
   await tab('subtitles').click()
-  await first.hover()
-  await first.locator('[data-panel-star]').click()
-  await first.locator('[data-panel-star][aria-pressed="false"]').waitFor()
+  await toggleFirstStar(false)
   await tab('saved').click()
   assert.equal(await rows.count(), 0)
   assert.equal(await saved.count(), 0)

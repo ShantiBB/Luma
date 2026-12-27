@@ -76,7 +76,8 @@
   margin: 0;
   cursor: pointer;
 }
-.luma-panel button:disabled {
+/* A disabled star must stay hidden until its row is hovered or focused. */
+.luma-panel :where(button):disabled {
   opacity: 0.5;
   cursor: default;
 }

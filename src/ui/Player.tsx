@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '../session/session'
-import { upcomingLines } from '../subtitles/timeline'
+import { interval, upcomingLines } from '../subtitles/timeline'
 import { lookupId } from '../translation/lookup'
 import { useLabels } from '../locales'
 import { Sidebar } from './sidebar/Sidebar'
@@ -16,7 +16,7 @@ interface Props {
 
 export function Player({ session }: Props) {
   const t = useLabels()
-  const { active, notices, phrases, saving, language, rows, panelCue, settings, preview } = useStore(
+  const { active, notices, phrases, savingPhrases, language, rows, panelCue, settings, preview } = useStore(
     session.store,
   )
   const visible = active.length > 0
@@ -80,7 +80,7 @@ export function Player({ session }: Props) {
                 title={label}
                 aria-label={label}
                 aria-pressed={saved}
-                disabled={saving || cue.endMs === null}
+                disabled={cue.endMs === null || !savingPhrases || savingPhrases.has(interval(cue))}
                 onClick={(event) => {
                   if (event.isTrusted) void session.togglePhrase(cue)
                 }}
