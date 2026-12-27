@@ -138,11 +138,31 @@ try {
     )
   }
   await page.goto(url)
+  await player.evaluate((el) => {
+    el.parentElement.style.cssText = 'position:relative;width:900px'
+    for (const name of ['settings-popup', 'chapters-popup']) {
+      const menu = document.createElement('div')
+      menu.className = name
+      menu.style.cssText = 'position:absolute;right:24px;bottom:96px;width:320px;pointer-events:none'
+      el.after(menu)
+    }
+  })
+  async function checkMenus() {
+    const media = await video.boundingBox()
+    for (const selector of ['.settings-popup', '.chapters-popup']) {
+      const menu = await page.locator(selector).boundingBox()
+      assert.ok(
+        Math.abs(menu.x + menu.width + 24 - media.x - media.width) < 1,
+        selector + ' overlaps the sidebar',
+      )
+    }
+  }
   await player.locator('.controls-spacer + luma-site + .btn-episodes').waitFor()
   await checkLauncher()
   assert.equal(await panel.isVisible(), false)
   await toggle.click()
   await checkLayout(360)
+  await checkMenus()
   await seek(0)
   assert.equal(await rows.count(), 50)
   const handle = await panel.getByRole('separator').boundingBox()
@@ -154,9 +174,11 @@ try {
   await page.mouse.up()
   await waitForPopup(worker, async () => (await chrome.storage.local.get('panelWidth')).panelWidth > 385)
   const width = await worker.evaluate(async () => (await chrome.storage.local.get('panelWidth')).panelWidth)
+  await checkMenus()
   await panel.locator('[data-panel-close]').click()
   await panel.waitFor({ state: 'hidden' })
   assert.equal((await video.boundingBox()).width, (await player.boundingBox()).width)
+  await checkMenus()
   await page.keyboard.press('Alt+l')
   await checkLayout(width)
   await page.reload()

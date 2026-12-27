@@ -11,6 +11,13 @@
   width: 100% !important;
   object-fit: contain !important;
 }
+/* Native menus are siblings of the player. Follow the narrowed control bar. */
+#player[data-luma-panel] > .player-overlay {
+  anchor-name: --luma-video-controls;
+}
+.player-shell > #player[data-luma-panel] ~ :is(.settings-popup, .chapters-popup) {
+  right: calc(anchor(--luma-video-controls right, 0px) + 24px) !important;
+}
 #player[data-luma-panel] > .desktop-center-controls {
   left: calc((100% - var(--luma-panel-width)) / 2) !important;
 }
