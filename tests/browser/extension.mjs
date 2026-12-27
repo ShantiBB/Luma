@@ -287,6 +287,32 @@ try {
   await page.evaluate(() => document.exitFullscreen())
   assert.deepEqual(errors, [])
   console.log('PASS  fullscreen with the player as fullscreen container')
+
+  // Reload the actual MV3 extension while a word lookup is pending in the old tab.
+  await popup.close()
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions/')
+  const extensionId = new URL(worker.url()).hostname
+  await extensions.evaluate(async (id) => {
+    await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })
+    await chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, errorCollection: true })
+  }, extensionId)
+  await page.bringToFront()
+  await word.hover()
+  await worker.evaluate(() => chrome.runtime.reload())
+  await host.waitFor({ state: 'detached' })
+  await native.waitFor()
+  assert.equal(await native.evaluate((el) => getComputedStyle(el).visibility), 'visible')
+  // Isolated-world errors can be visible on Chrome's Errors page alone.
+  const invalidations = await extensions.evaluate(async (id) => {
+    const info = await chrome.developerPrivate.getExtensionInfo(id)
+    return info.runtimeErrors
+      .map((error) => error.message)
+      .filter((message) => message.includes('Extension context invalidated'))
+  }, extensionId)
+  assert.deepEqual(invalidations, [])
+  assert.deepEqual(errors, [])
+  console.log('PASS  extension reload restores native captions without stale Chrome API calls')
 } finally {
   await context.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })

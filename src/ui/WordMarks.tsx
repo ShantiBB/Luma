@@ -8,33 +8,27 @@ const copy =
     ? { learn: 'Изучаю', known: 'Изучено', clear: 'Снять отметку', error: 'Не удалось сохранить отметку.' }
     : { learn: 'Learning', known: 'Learned', clear: 'Remove highlight', error: 'Could not save highlight.' }
 
-export function useMarkedWords(text: string, language: string) {
+export function useMarkedWords(text: string, language: string, wordMarksRevision: number) {
   const tokens = useMemo(() => text.split(/(\p{L}[\p{L}\p{M}]*(?:['‘’-]\p{L}[\p{L}\p{M}]*)*)/gu), [text])
   const [marks, setMarks] = useState(() => new Map<string, WordStatus>())
   useEffect(() => {
-    if (!direction(language)) return
+    if (!direction(language) || !chrome.runtime?.id) return
     const words = [...new Set(tokens.filter((token, i) => i % 2 === 1 && token.length <= 256))]
     if (!words.length) return
-    let revision = 0
+    let active = true
     async function refresh() {
-      const current = ++revision
       try {
         const next = await readMarks(language, words)
-        if (revision === current) setMarks(next)
+        if (active) setMarks(next)
       } catch {
         // A temporary storage error must not interrupt captions.
       }
     }
-    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (changes.wordMarksRevision) void refresh()
-    }
-    chrome.storage.local.onChanged.addListener(changed)
     void refresh()
     return () => {
-      revision++
-      chrome.storage.local.onChanged.removeListener(changed)
+      active = false
     }
-  }, [tokens, language])
+  }, [tokens, language, wordMarksRevision])
   return { tokens, statusFor: (word: string) => marks.get(wordKey(word)) }
 }
 

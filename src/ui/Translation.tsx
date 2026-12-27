@@ -53,7 +53,7 @@ function useLookup(kind: Input['kind'], text: string | undefined, language: stri
     settings.translationRevision,
   ])
   useEffect(() => {
-    if (!text) {
+    if (!text || !chrome.runtime?.id) {
       setLast(undefined)
       return
     }
@@ -179,7 +179,8 @@ export function Translation({
   language: string
 }) {
   const settings = useStore(session.store, (state) => state.settings)
-  const { tokens, statusFor } = useMarkedWords(text, language)
+  const wordMarksRevision = useStore(session.store, (state) => state.wordMarksRevision)
+  const { tokens, statusFor } = useMarkedWords(text, language, wordMarksRevision)
   const [item, select] = useState<Selection>()
   const [show, setShow] = useState(false)
   const timer = useRef<number | undefined>(undefined)

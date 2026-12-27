@@ -4,6 +4,7 @@ import { kinoWatch } from '../platforms/kino-watch'
 import { createSession, type Session } from '../session/session'
 import { observeSettings, type Settings } from '../library/settings'
 import { requestPhrases } from '../library/requests'
+import { withLiveContext } from '../library/local-changes'
 import { mountPlayer } from '../ui/mount'
 
 export default defineContentScript({
@@ -62,8 +63,16 @@ export default defineContentScript({
         check()
       } else current?.session.configure(next)
     })
-    const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (msg, sender, reply) => {
-      if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return
+    const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (
+      msg,
+      sender,
+      respond,
+    ) => {
+      if (ctx.isInvalid || sender.id !== chrome.runtime.id) return
+      const reply = (value: unknown) => {
+        if (!ctx.isInvalid) withLiveContext(() => respond(value))
+      }
+      if (sender.url !== chrome.runtime.getURL('popup.html')) return
       const state = current?.session.store.getState()
       if (msg?.type === 'luma:status' && current && state) {
         // The popup may receive the queue notification before this tab has refreshed its store.
@@ -86,11 +95,11 @@ export default defineContentScript({
         reply(Boolean(cue))
       }
     }
-    chrome.runtime.onMessage.addListener(onCommand)
+    withLiveContext(() => chrome.runtime.onMessage.addListener(onCommand))
     ctx.onInvalidated(() => {
       disconnect()
-      chrome.runtime.onMessage.removeListener(onCommand)
       unsubscribe()
+      withLiveContext(() => chrome.runtime.onMessage.removeListener(onCommand))
     })
   },
 })

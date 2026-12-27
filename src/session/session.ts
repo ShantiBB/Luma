@@ -5,6 +5,7 @@ import type { PlatformAdapter, PlayerTarget } from '../platforms/adapter'
 import type { Settings } from '../library/settings'
 import type { SavedPhrase } from '../library/phrases'
 import { requestPhrases } from '../library/requests'
+import { observeLocalChanges } from '../library/local-changes'
 type ErrorCode = 'unavailable' | 'playbackFailed'
 
 type View = {
@@ -13,6 +14,7 @@ type View = {
   language: string
   error: ErrorCode | null
   phrases: SavedPhrase[]
+  wordMarksRevision: number
   saving: boolean
   settings: Settings
 }
@@ -26,6 +28,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     language: '',
     error: null,
     phrases: [],
+    wordMarksRevision: 0,
     saving: true,
     settings,
   }))
@@ -54,10 +57,12 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     }
   }
   void loadPhrases()
-  function onLibraryChange(changes: Record<string, chrome.storage.StorageChange>) {
+  const unsubscribeLibrary = observeLocalChanges((changes) => {
     if (changes.phrasesRevision) void loadPhrases()
-  }
-  chrome.storage.local.onChanged.addListener(onLibraryChange)
+    if (changes.wordMarksRevision) {
+      store.setState((state) => ({ wordMarksRevision: state.wordMarksRevision + 1 }))
+    }
+  })
 
   function showError(text: ErrorCode) {
     if (ended) return
@@ -132,12 +137,12 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     },
     dispose() {
       ended = true
-      chrome.storage.local.onChanged.removeListener(onLibraryChange)
       unsubscribe()
       listeners.abort()
       cancelAnimationFrame(frame)
       clearTimeout(notice)
       playback.dispose()
+      unsubscribeLibrary()
     },
   }
 }

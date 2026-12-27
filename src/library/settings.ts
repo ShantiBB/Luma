@@ -1,3 +1,5 @@
+import { contextInvalidated, observeLocalChanges } from './local-changes'
+
 export const defaults = {
   enabled: true,
   'kino.watch': true,
@@ -15,17 +17,23 @@ export type Settings = typeof defaults
 export function observeSettings(onChange: (settings: Settings) => void) {
   let version = 0
   const read = async () => {
+    if (!chrome.runtime?.id) return
     const request = ++version
-    const values = await chrome.storage.local.get(defaults)
-    if (version === request) onChange(values as Settings)
+    let values: Settings
+    try {
+      values = (await chrome.storage.local.get(defaults)) as Settings
+    } catch (error) {
+      if (contextInvalidated(error)) return
+      throw error
+    }
+    if (version === request && chrome.runtime?.id) onChange(values)
   }
-  const changed = (keys: Record<string, chrome.storage.StorageChange>) => {
+  const unsubscribe = observeLocalChanges((keys) => {
     if (Object.keys(keys).some((k) => Object.hasOwn(defaults, k))) void read()
-  }
-  chrome.storage.local.onChanged.addListener(changed)
+  })
   void read()
   return () => {
     ++version
-    chrome.storage.local.onChanged.removeListener(changed)
+    unsubscribe()
   }
 }
