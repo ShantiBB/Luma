@@ -27,7 +27,7 @@ const issues = ['invalid-backup', 'unsupported-backup-version', 'backup-too-larg
 export function dataHandler({ library, vault, getSettings, invalidate, resume }: Dependencies) {
   async function handle(command: DataCommand): Promise<DataReply> {
     let json: string | undefined
-    let changed = false
+    let changed: Categories | undefined
     switch (command.type) {
       case 'data:stats':
         break
@@ -41,8 +41,8 @@ export function dataHandler({ library, vault, getSettings, invalidate, resume }:
         await library.importBackup(command.json, command.mode, command.settings
           ? (value) => chrome.storage.local.set(value)
           : undefined)
-        await invalidate(false)
-        changed = true
+        if (command.settings) await invalidate(false)
+        changed = { words: true, phrases: true, settings: command.settings }
         break
       case 'data:clear': {
         const { selection } = command
@@ -51,23 +51,27 @@ export function dataHandler({ library, vault, getSettings, invalidate, resume }:
           Object.values(selection).some((value) => typeof value !== 'boolean') ||
           !Object.values(selection).some(Boolean))
           return { error: 'invalid-selection' }
-        await invalidate(!!selection.keys)
+        // Jobs have their own IDs checked before dispatch and persistence.
+        // Removing a row or a queue must not abort in-player lookups.
+        if (selection.keys || selection.settings || selection.cache)
+          await invalidate(!!selection.keys)
         await library.clearData(selection)
         if (selection.keys) await vault.clear()
         if (selection.settings) await chrome.storage.local.set(defaults)
-        changed = true
+        changed = selection
         break
       }
       default:
         return { error: 'invalid-command' }
     }
     if (changed) {
-      await chrome.storage.local.set({
-        phrasesRevision: crypto.randomUUID(),
-        wordMarksRevision: crypto.randomUUID(),
-        translationRevision: crypto.randomUUID(),
-      })
-      resume()
+      const revisions: Record<string, string> = {}
+      if (changed.phrases || changed.queue) revisions.phrasesRevision = crypto.randomUUID()
+      if (changed.words || changed.queue) revisions.wordMarksRevision = crypto.randomUUID()
+      if (changed.cache || changed.settings || changed.keys) revisions.translationRevision = crypto.randomUUID()
+      await chrome.storage.local.set(revisions)
+      // Local cleanup must not start paid translations for unrelated entries.
+      if (command.type === 'data:import' || changed.keys || changed.settings) resume()
     }
     return { stats: await library.stats(), json }
   }

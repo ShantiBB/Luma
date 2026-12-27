@@ -6,6 +6,27 @@ import { defaults } from '../src/library/settings'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('clears only the cache without starting background jobs or invalidating the library', async () => {
+  const library = createLibrary(crypto.randomUUID())
+  const set = vi.fn(async (_value: object) => {})
+  const resume = vi.fn()
+  vi.stubGlobal('chrome', { storage: { local: { set } } })
+  const send = dataHandler({
+    library, vault: { clear: async () => {} }, resume, getSettings: async () => defaults,
+    invalidate: async () => {},
+  })
+  try {
+    await library.setMark('en', 'run', 'learn')
+    await library.toggle('kino.watch/video', 'en', { text: 'Ready?', startMs: 1, endMs: 1000 })
+    const result = await send({ type: 'data:clear', selection: { cache: true }, confirmed: true })
+    expect(result).toMatchObject({ stats: { words: 1, phrases: 1, queue: 2 } })
+    expect(resume).not.toHaveBeenCalled()
+    expect(set).toHaveBeenCalledWith({ translationRevision: expect.any(String) })
+  } finally {
+    library.close()
+  }
+})
+
 it('protects the vault and settings during restore and partial cleanup', async () => {
   const library = createLibrary(crypto.randomUUID())
   const clear = vi.fn(async () => {})
