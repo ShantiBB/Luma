@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { readMarks, setMark, updateExample, wordKey, type WordStatus } from '../library/marks'
+import { readMarks, readSavedWords, setMark, updateExample, wordKey, type WordStatus } from '../library/marks'
+import { usePanelText } from './sidebar/labels'
 import { useUiLanguage } from '../locales'
 import type { Cue } from '../subtitles/timeline'
-import { splitWords } from '../vocabulary/words'
+import { lemma, splitWords } from '../vocabulary/words'
 import { direction } from '../translation/model'
 
 const ru = {
@@ -69,6 +70,9 @@ export function WordMarks({
   wordMarksRevision,
 }: Props) {
   const copy = useCopy()
+  const labels = usePanelText()
+  const [removal, setRemoval] = useState<{ word: string; language: string; count: number }>()
+  useEffect(() => setRemoval(undefined), [word, language, status, wordMarksRevision])
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [saved, setSaved] = useState<boolean>()
@@ -94,14 +98,22 @@ export function WordMarks({
 
   if (!direction(language) || word.length > 256) return null
 
-  async function save(value: WordStatus | 'example') {
+  async function save(value: WordStatus | 'example' | null) {
     setSaving(true)
     setFailed(false)
     try {
       if (value === 'example') {
         if (example) setSaved(await updateExample(language, word, 'save', example, translation))
       } else {
-        await setMark(language, word, status === value ? null : value, { translation, example })
+        if (value !== null && status === value) {
+          const key = direction(language)?.source === 'en' ? lemma(word) : wordKey(word)
+          const { words } = await readSavedWords(language)
+          const entry = words.find((item) => item.word === key)
+          if (entry) setRemoval({ word, language, count: entry.examples.length })
+          return
+        }
+        await setMark(language, word, value, { translation, example })
+        setRemoval(undefined)
       }
     } catch {
       setFailed(true)
@@ -110,6 +122,27 @@ export function WordMarks({
     }
   }
 
+  if (removal && removal.word === word && removal.language === language && status) {
+    return (
+      <div data-confirm-word="" role="group">
+        <small>{labels.confirm.replace('{word}', word).replace('{count}', String(removal.count))}</small>
+        <div className="luma-marks">
+          <button disabled={saving} data-cancel="" onClick={() => setRemoval(undefined)}>{labels.cancel}</button>
+          <button
+            disabled={saving}
+            data-remove=""
+            style={{ color: '#fb7185' }}
+            onClick={(event) => {
+              if (event.isTrusted) void save(null)
+            }}
+          >
+            {labels.remove}
+          </button>
+        </div>
+        {failed && <small role="alert">{copy.error}</small>}
+      </div>
+    )
+  }
   return (
     <>
       <div className="luma-marks">

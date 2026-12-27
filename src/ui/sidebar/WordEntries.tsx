@@ -83,7 +83,7 @@ export function SavedEntry({ entry, all, group }: { entry: SavedWord; all: boole
           <div className="panel-actions">
             {confirm ? (
               <>
-                <span>{p.confirm}</span>
+                <span>{p.confirm.replace('{word}', word).replace('{count}', String(examples.length))}</span>
                 <button onClick={() => setConfirm(false)}>{p.cancel}</button>
                 <button
                   data-remove=""
