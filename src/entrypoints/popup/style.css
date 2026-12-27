@@ -119,6 +119,7 @@ input:checked::before {
   transform: translateX(15px);
 }
 select,
+.key-field,
 input[type='password'],
 input[type='number'] {
   box-sizing: border-box;
@@ -271,6 +272,103 @@ fieldset .danger {
   color: #ffadad;
 }
 fieldset :disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.provider-key {
+  margin: 3px 0 7px;
+}
+.key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.key-field {
+  display: flex;
+  align-items: center;
+  padding-inline: 0 1px;
+}
+.key-field:focus-within {
+  border-color: var(--light);
+}
+.key-mask {
+  flex: 1;
+  padding-left: 12px;
+  font-size: 15px;
+  letter-spacing: 1.5px;
+  line-height: 1;
+  user-select: none;
+}
+.key-field input {
+  cursor: text;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0 4px 0 12px;
+}
+.key-field input::placeholder {
+  color: #b5b5c5;
+}
+.key-field button {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 27px;
+  padding: 0;
+  color: #c9c9d4;
+}
+.key-field button:hover {
+  background: #413850;
+  color: white;
+}
+.key-field svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.key-field .save-key {
+  color: var(--light);
+}
+.remove-key {
+  width: auto;
+  margin-left: auto;
+  padding: 4px 0;
+  color: #ffadad;
+  font-size: 12px;
+}
+.provider-key small {
+  margin-top: 4px;
+}
+.warning {
+  color: #f0c489;
+}
+[role='status'] {
+  color: #b6e2c6;
+}
+.clear-cache,
+.test-key {
+  margin-block: 7px;
+}
+.clear-cache button,
+.test-key {
+  justify-content: center;
+  padding: 7px;
+  background: #29292e;
+  font-size: 13px;
+}
+.clear-cache button:hover,
+.test-key:hover {
+  background: #37373e;
+}
+:disabled {
   opacity: 0.65;
   cursor: wait;
 }

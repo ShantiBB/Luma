@@ -1,5 +1,10 @@
 export const providers = ['deepl', 'google', 'yandex'] as const
 export type Provider = (typeof providers)[number]
+export type KeyStatus = Record<Provider, boolean> & { configured: boolean }
+export type KeyCommand =
+  | { type: 'vault:status' | 'vault:clear-cache' | 'vault:test-yandex' }
+  | { type: 'vault:save'; provider: Provider; key: string }
+  | { type: 'vault:remove'; provider: Provider }
 export type Input = { kind: 'word' | 'line'; language: string; text: string }
 export type Failure =
   | 'missing-key'

@@ -1,3 +1,5 @@
+import type { Provider } from '../translation/model'
+
 const ru = {
   extension: 'Расширение',
   enableSite: 'Включить Luma на kino.watch',
@@ -63,6 +65,12 @@ const en: typeof ru = {
 export const language = chrome.i18n.getUILanguage().startsWith('ru') ? 'ru' : 'en'
 export const labels = language === 'ru' ? ru : en
 
+export const providerNames: Record<Provider, string> = {
+  deepl: 'DeepL',
+  google: 'Google Translate',
+  yandex: language === 'ru' ? 'Яндекс Переводчик' : 'Yandex Translate',
+}
+
 const translationRu = {
   title: 'Перевод',
   translator: 'Переводчик',
@@ -70,6 +78,9 @@ const translationRu = {
   dual: 'Двойные субтитры',
   quick: 'Перевод при наведении',
   delay: 'Задержка подсказки',
+  apiKey: 'API-ключ',
+  enterKey: 'Введите ключ',
+  replaceKey: 'Новый ключ',
   keys: 'API-ключи',
   noKeys: 'Не добавлены',
   noPrimary: 'Для выбранного переводчика нет ключа. Добавьте ключ или выберите другой сервис.',
@@ -86,6 +97,19 @@ const translationRu = {
   billing:
     'Google Cloud Translation Basic требует подключения биллинга. Сверх общей бесплатной квоты возможны списания.',
   save: 'Сохранить ключи',
+  cancel: 'Отменить',
+  remove: 'Удалить ключ',
+  confirmRemove: 'Удалить из Luma ключ для {provider}? Остальные ключи и избранное сохранятся.',
+  yandexBilling: 'Yandex Cloud может взимать плату за перевод.',
+  yandexKey: 'Вставьте секрет API-ключа целиком. Сервисному аккаунту нужна роль ai.translate.user.',
+  testYandex: 'Проверить Яндекс',
+  testHint: 'Проверка сохранённого ключа отправит слово hello в Яндекс. Возможна оплата.',
+  testSuccess: 'Яндекс принял сохранённый ключ.',
+  denied: 'Яндекс отклонил запрос. Проверьте полный секрет API-ключа и роль ai.translate.user.',
+  rate: 'Слишком много запросов. Повторите проверку позже.',
+  quota: 'Квота Яндекс Переводчика исчерпана.',
+  offline: 'Не удалось связаться с Яндексом. Проверьте подключение к сети.',
+  testFailed: 'Не удалось проверить сохранённый ключ. Повторите попытку позже.',
   reset: 'Сбросить пароль и ключи',
   confirm:
     'Сбросить мастер-пароль и удалить из Luma все API-ключи? Избранное, настройки, очередь и кеш сохранятся.',
@@ -104,6 +128,9 @@ const translationEn: typeof translationRu = {
   dual: 'Dual subtitles',
   quick: 'Translate on hover',
   delay: 'Tooltip delay',
+  apiKey: 'API key',
+  enterKey: 'Enter key',
+  replaceKey: 'New key',
   keys: 'API keys',
   noKeys: 'Not added',
   noPrimary: 'No key for the selected translator. Add its key or choose the other service.',
@@ -120,6 +147,19 @@ const translationEn: typeof translationRu = {
   billing:
     'Google Cloud Translation Basic requires billing. You may be charged if you exceed the shared free quota.',
   save: 'Save keys',
+  cancel: 'Cancel',
+  remove: 'Delete key',
+  confirmRemove: 'Delete the {provider} key from Luma? Your other keys and favorites will be kept.',
+  yandexBilling: 'Yandex Cloud may charge for translation.',
+  yandexKey: 'Paste the full API key secret. The service account needs the ai.translate.user role.',
+  testYandex: 'Test Yandex',
+  testHint: 'Testing the saved key sends the word hello to Yandex. Charges may apply.',
+  testSuccess: 'Yandex accepted the saved key.',
+  denied: 'Yandex denied access. Check the full API key secret and the ai.translate.user role.',
+  rate: 'Too many requests. Try again later.',
+  quota: 'The Yandex Translate quota is exhausted.',
+  offline: 'Could not reach Yandex. Check your internet connection.',
+  testFailed: 'Could not test the saved key. Try again later.',
   reset: 'Reset password and keys',
   confirm:
     'Reset the master password and remove all API keys from Luma? Favorites, settings, queue and cache will be kept.',
