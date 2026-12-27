@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { observeKinoTrack, type KinoSnapshot } from '../src/platforms/kino-watch/page'
+import { Timeline } from '../src/subtitles/timeline'
 
 const cue = { startTime: 187.544289, endTime: 189.463289, text: 'First' }
 
@@ -25,11 +26,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('передаёт только текст и тайминги доступных реплик выбранной дорожки', () => {
+it('передаёт текст и тайминги с локальным идентификатором вместо внутреннего ID плеера', () => {
   const selected = track()
   const textTracks = Object.assign(new EventTarget(), { selected })
   const { snapshots, stop } = observe(Object.assign(new EventTarget(), { textTracks }))
-  expect(snapshots).toStrictEqual([{ trackId: expect.any(String), language: 'eng', rows: [cue] }])
+  expect(snapshots).toStrictEqual([
+    { trackId: expect.any(String), language: 'eng', rows: [{ ...cue, id: expect.any(String) }] },
+  ])
+  expect(snapshots[0]?.rows[0]?.id).not.toBe('player-internal')
   stop()
 })
 
@@ -44,13 +48,34 @@ it('обновляет реплики при коррекции, но не от�
   selected.cues[0]!.text = 'Corrected'
   selected.dispatchEvent(new Event('cue-change'))
   await Promise.resolve()
-  expect(snapshots[0]?.rows).toEqual([cue])
+  expect(snapshots[0]?.rows).toEqual([{ ...cue, id: expect.any(String) }])
   expect(snapshots[1]).toEqual({
     trackId: snapshots[0]?.trackId,
     language: 'eng',
-    rows: [{ ...cue, text: 'Corrected' }],
+    rows: [{ ...cue, id: snapshots[0]?.rows[0]?.id, text: 'Corrected' }],
   })
   stop()
+})
+
+it('заменяет все версии реплики с одним ID и сохраняет второго говорящего с тем же интервалом', async () => {
+  const selected = track()
+  selected.cues.push({ ...cue, id: 'other', text: 'Same time.' })
+  const player = Object.assign(new EventTarget(), { textTracks: { selected } })
+  const timeline = new Timeline()
+  const stop = observeKinoTrack(player as unknown as HTMLElement, (snapshot) => {
+    if (snapshot) timeline.merge(snapshot.rows)
+  })
+  try {
+    for (const text of ['Version A.', 'Version B.']) {
+      selected.cues[0] = { ...selected.cues[0]!, text }
+      selected.dispatchEvent(new Event('cue-change'))
+      await Promise.resolve()
+    }
+    expect(timeline.cues).toHaveLength(2)
+    expect(timeline.activeAt(188000).map((row) => row.text)).toEqual(['Version B.', 'Same time.'])
+  } finally {
+    stop()
+  }
 })
 
 it('передаёт один снимок при пакетной подгрузке сегмента и учитывает удаление реплики', async () => {
@@ -103,7 +128,7 @@ it('находит лениво подключённую дорожку и об�
   Object.assign(player, { textTracks })
   await vi.advanceTimersByTimeAsync(5000)
   expect(snapshots).toHaveLength(2)
-  expect(snapshots[1]?.rows).toStrictEqual([cue])
+  expect(snapshots[1]?.rows).toStrictEqual([{ ...cue, id: expect.any(String) }])
   textTracks.selected = null
   textTracks.dispatchEvent(new Event('mode-change'))
   await Promise.resolve()

@@ -48,6 +48,22 @@ describe('Timeline', () => {
     expect(active(2999)).toEqual(['Long', 'Brief'])
   })
 
+  it('updates cue timing by ID, preserves other loaded segments and resets IDs with the track', () => {
+    const track = new Timeline()
+    const first = { id: 'a', startTime: 1, endTime: 3, text: 'First' }
+    const other = { id: 'b', startTime: 5, endTime: 7, text: 'Other' }
+    track.merge([first, other])
+    expect(track.activeAt(1500)).toHaveLength(1)
+    const revised = { ...first, startTime: 8, endTime: 9, text: 'Corrected' }
+    expect(track.merge([revised])).toBe(true)
+    expect(track.activeAt(1500)).toEqual([])
+    expect(track.cues.map((cue) => cue.text)).toEqual(['Other', 'Corrected'])
+    expect(track.merge([revised])).toBe(false)
+    track.reset()
+    expect(track.merge([first])).toBe(true)
+    expect(track.cues).toHaveLength(1)
+  })
+
   it('reuses active results between changes and updates them when another segment arrives', () => {
     const track = new Timeline()
     track.merge([{ startTime: 0, endTime: 3, text: 'Current' }])

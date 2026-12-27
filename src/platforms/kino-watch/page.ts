@@ -12,22 +12,14 @@ type Track = EventTarget & {
 }
 type TrackList = EventTarget & { selected?: Track | null }
 
-function unchanged(rows: RawCue[], cues: ArrayLike<RawCue>) {
-  return (
-    rows.length === cues.length &&
-    rows.every((row, i) => {
-      const cue = cues[i]
-      return cue && row.startTime === cue.startTime && row.endTime === cue.endTime && row.text === cue.text
-    })
-  )
-}
-
 export function observeKinoTrack(
   player: HTMLElement,
   emit: (snapshot: KinoSnapshot | null) => void,
 ): () => void {
   const media = player as HTMLElement & { textTracks?: TrackList }
   const ids = new WeakMap<Track, string>()
+  const anonymous = new WeakMap<RawCue, string>()
+  const named = new Map<string, string>()
   let nextId = 0
   let list: TrackList | undefined
   let track: Track | null = null
@@ -35,6 +27,31 @@ export function observeKinoTrack(
   let unwatchList: (() => void) | undefined
   let unwatchTrack: (() => void) | undefined
   let preload: AbortController | undefined
+
+  // Keep the site's internal identifiers in the page world. A named cue may
+  // be replaced with a new object; unnamed cues can also be edited in place.
+  function cueId(cue: RawCue) {
+    const id = (cue.id && named.get(cue.id)) || anonymous.get(cue) || 'cue-' + ++nextId
+    if (cue.id) named.set(cue.id, id)
+    else anonymous.set(cue, id)
+    return id
+  }
+
+  function unchanged(rows: RawCue[], cues: ArrayLike<RawCue>) {
+    return (
+      rows.length === cues.length &&
+      rows.every((row, i) => {
+        const cue = cues[i]
+        return (
+          cue &&
+          row.id === cueId(cue) &&
+          row.startTime === cue.startTime &&
+          row.endTime === cue.endTime &&
+          row.text === cue.text
+        )
+      })
+    )
+  }
 
   function cancelPreload() {
     preload?.abort()
@@ -107,10 +124,11 @@ export function observeKinoTrack(
     )
       return fillGaps()
     if (previous?.language !== track.language) cancelPreload()
-    const rows = Array.from(cues, ({ startTime, endTime, text }) => ({
-      startTime,
-      endTime,
-      text,
+    const rows = Array.from(cues, (cue) => ({
+      id: cueId(cue),
+      startTime: cue.startTime,
+      endTime: cue.endTime,
+      text: cue.text,
     }))
     previous = { trackId, language: track.language, rows }
     emit(previous)

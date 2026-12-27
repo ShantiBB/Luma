@@ -14,4 +14,8 @@ test('the adapter accepts subtitle data for this session only, never raw page ob
   expect(parseSnapshot(snapshot, 'a')).toBeUndefined()
   expect(parseSnapshot('{', 'a')).toBeUndefined()
   expect(parseSnapshot(message({ ...snapshot, rows: [{ text: 1 }] }), 'a')).toBeUndefined()
+  const withId = (id: unknown) => message({ ...snapshot, rows: [{ ...snapshot.rows[0], id }] })
+  expect(parseSnapshot(withId('cue-1'), 'a')?.rows[0]).toMatchObject({ id: 'cue-1' })
+  for (const id of [true, {}, '', 'x'.repeat(257)])
+    expect(parseSnapshot(withId(id), 'a')).toBeUndefined()
 })

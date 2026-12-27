@@ -18,6 +18,7 @@ function isRow(row: unknown): row is RawCue {
   return (
     typeof row === 'object' &&
     row !== null &&
+    (!('id' in row) || (typeof row.id === 'string' && row.id.length > 0 && row.id.length <= 256)) &&
     'text' in row &&
     typeof row.text === 'string' &&
     row.text.length <= 16_384 &&

@@ -1,4 +1,4 @@
-export type RawCue = { startTime: number; endTime: number | null; text: string }
+export type RawCue = { id?: string; startTime: number; endTime: number | null; text: string }
 export type Cue = { startMs: number; endMs: number | null; text: string }
 
 type Frame = {
@@ -40,7 +40,7 @@ export function decodeEntities(text: string): string {
 
 export class Timeline {
   private rows: Cue[] = []
-  private readonly seen = new Set<string>()
+  private readonly entries = new Map<string, { key: string; cue: Cue }>()
   private latestByEnd: (Cue | undefined)[] = []
   private cached?: Frame & { from: number; until: number }
 
@@ -51,27 +51,35 @@ export class Timeline {
   reset(): void {
     this.rows = []
     this.latestByEnd = []
-    this.seen.clear()
+    this.entries.clear()
     this.cached = undefined
   }
 
   merge(rows: readonly RawCue[]): boolean {
-    const added: Cue[] = []
-    for (const { startTime, endTime, text } of rows) {
+    let changed = false
+    for (const { id, startTime, endTime, text } of rows) {
       const startMs = Math.round(startTime * 1000)
       const endMs = endTime === null ? null : Math.round(endTime * 1000)
       if (!Number.isSafeInteger(startMs)) continue
       if (endMs !== null && (!Number.isSafeInteger(endMs) || endMs <= startMs)) continue
       const key = `${startMs}:${endMs}:${text}`
-      if (this.seen.has(key)) continue
+      // A stable cue ID can outlive text and timing corrections. Without one,
+      // keep simultaneous speakers distinct by their original text and times.
+      const identity = id ? 'id:' + id : key
+      if (this.entries.get(identity)?.key === key) continue
       const value = plainText(text)
       if (!value) continue
-      this.seen.add(key)
-      added.push({ startMs, endMs, text: value })
+      this.entries.set(identity, { key, cue: { startMs, endMs, text: value } })
+      changed = true
     }
-    if (!added.length) return false
+    if (!changed) return false
+    // Adjacent segments can supply the very same line under different IDs.
+    const unique = new Map<string, Cue>()
+    for (const { key, cue } of this.entries.values()) if (!unique.has(key)) unique.set(key, cue)
+    const next = [...unique.values()].sort((a, b) => a.startMs - b.startMs)
+    if (this.rows.length === next.length && this.rows.every((row, i) => row === next[i])) return false
     this.cached = undefined
-    this.rows = this.rows.concat(added).sort((a, b) => a.startMs - b.startMs)
+    this.rows = next
     // Keep the cue itself so a seek into silence can find the last speaker,
     // even when a short cue started and ended inside a longer one.
     let latest: Cue | undefined
