@@ -14,6 +14,20 @@ function setup(infoNotifications = true) {
 const backup = { text: 'Резерв', provider: 'google', cached: false, primaryError: 'quota' } as const
 const primary = { text: 'Основной', provider: 'deepl', cached: false } as const
 
+it('treats a full cache as one incident until a later write succeeds', () => {
+  const { notices, shown } = setup()
+  notices.translation('line', { ...primary, storageFull: true })
+  expect(shown()).toEqual(['space'])
+  vi.advanceTimersByTime(4000)
+  notices.translation('word', { ...primary, cached: true })
+  notices.translation('word', { ...primary, storageFull: true })
+  expect(shown()).toEqual([])
+  notices.translation('line', primary)
+  expect(shown()).toEqual([])
+  notices.translation('line', { ...primary, storageFull: true })
+  expect(shown()).toEqual(['space'])
+})
+
 it('hides information immediately on opt-out, preserves errors, and cancels timers on disposal', () => {
   const { notices, shown } = setup()
   notices.translation('line', { ...backup, primaryError: 'denied' })

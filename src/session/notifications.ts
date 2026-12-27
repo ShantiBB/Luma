@@ -13,6 +13,7 @@ export function createNotifications(settings: Settings, publish: (items: Notice[
   const timers = new Map<Code, ReturnType<typeof setTimeout>>()
   // The incident outlives its four-second message. Cache hits are not a health check.
   const incidents = { line: new Set<Code>(), word: new Set<Code>() }
+  let cacheFull = false
 
   function dismiss(code: Code) {
     clearTimeout(timers.get(code))
@@ -36,7 +37,9 @@ export function createNotifications(settings: Settings, publish: (items: Notice[
     }
     const error = 'error' in result ? result.error : undefined
     if (error === 'disabled') return
-    if (result.storageFull) show('space')
+    const live = 'text' in result && !result.cached && !['openRussian', 'freedict'].includes(result.provider)
+    if (result.storageFull && !cacheFull) show('space')
+    if (result.storageFull || live) cacheFull = !!result.storageFull
     if (error === 'storage') {
       if (!result.storageFull) show('unavailable')
       return
@@ -53,7 +56,7 @@ export function createNotifications(settings: Settings, publish: (items: Notice[
     if (result.primaryError) {
       if (kind === 'line' && result.primaryError !== 'offline')
         once(result.primaryError === 'quota' ? 'quotaBackup' : 'backup')
-    } else if (!result.cached && active.size && !['openRussian', 'freedict'].includes(result.provider)) {
+    } else if (live && active.size) {
       active.clear()
       if (kind === 'line') show('restored', result.provider)
     }
