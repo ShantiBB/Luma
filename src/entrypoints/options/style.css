@@ -11,7 +11,7 @@ body { width: auto; --line: var(--stroke); --violet: var(--light); --muted: var(
 aside { position: sticky; top: 28px; align-self: start; }
 aside h1 { justify-content: flex-start; margin: 0 10px 24px; }
 nav { display: grid; gap: 5px; }
-nav button {
+nav button, .data-panel button {
   display: flex;
   align-items: center;
   text-align: start;
@@ -25,7 +25,7 @@ nav button {
   font-weight: 500;
 }
 nav button svg { flex: none; }
-nav button:hover { color: var(--ink); background: var(--hover); }
+nav button:hover, .data-panel button:hover { color: var(--ink); background: var(--hover); }
 nav button[aria-current] { color: var(--light); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 article > h1 { font-size: 26px; letter-spacing: -.03em; margin-bottom: 20px; }
 section {
@@ -50,9 +50,32 @@ section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
 .panel-settings .luma-prefs summary { min-height: 44px; }
 .panel-settings .setting-number input { height: 32px; }
 .panel-settings .luma-prefs, .panel-settings .luma-phrase-buttons { margin-top: 0; }
+.data-panel { margin: 0; padding: 0; min-width: 0; border: 0; }
+.section-title, .sizes, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.section-title, .sizes { justify-content: space-between; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.metrics div { background: var(--soft); border-radius: 10px; padding: 12px 16px; }
+.metrics dt, .sizes { font-size: 13px; color: var(--dim); }
+.metrics dd { font-weight: 650; font-size: 23px; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.metrics div:first-child dd { color: var(--light); }
+.sizes b { margin-inline-start: 4px; color: var(--ink); font-weight: 500; }
+.data-panel small { display: block; margin: 8px 0; color: var(--dim); }
+.data-panel button { background: var(--soft); padding: 9px 14px; color: var(--ink); }
+.data-panel button.primary { background: #7242d8; color: white; }
+.data-panel button.primary:hover { background: #6230cb; }
+.data-panel button:disabled { opacity: .5; }
+.data-panel .danger, .feedback[role=alert] { color: var(--danger); }
+.data-panel button.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.data-panel button.danger:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.backup-input span { overflow-wrap: anywhere; color: var(--dim); }
+.feedback {
+  position: sticky; top: 12px; z-index: 1; background: var(--field); color: var(--light);
+  padding: 12px 18px; border: 1px solid var(--stroke); border-radius: 12px; margin-bottom: 16px;
+}
 @media (max-width: 740px) {
   .settings-page { grid-template-columns: 1fr; padding: 20px 12px; }
   aside { position: static; }
   nav { grid-template-columns: repeat(2, 1fr); }
   section { padding: 16px; }
+  .metrics div { padding: 8px; }
 }
