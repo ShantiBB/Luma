@@ -73,8 +73,14 @@ export function WordMarks({
 }: Props) {
   const copy = useCopy()
   const labels = usePanelText()
-  const [removal, setRemoval] = useState<{ word: string; language: string; lemma: string; count: number }>()
-  useEffect(() => setRemoval(undefined), [word, language, status, wordMarksRevision])
+  const [removal, setRemoval] = useState<{
+    word: string
+    language: string
+    status: WordStatus
+    lemma: string
+    count: number
+  }>()
+  useEffect(() => setRemoval(undefined), [word, language, status])
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [saved, setSaved] = useState<boolean>()
@@ -108,12 +114,21 @@ export function WordMarks({
       if (value === 'example') {
         if (example) setSaved(await updateExample(language, word, 'save', example, translation))
       } else {
-        if (value !== null && status === value) {
+        if (value === null || status === value) {
+          // Queue progress also changes wordMarksRevision. Check the actual word
+          // again on confirmation in case another tab added or removed examples.
           const key = direction(language)?.source === 'en' ? lemma(word) : wordKey(word)
           const { words } = await readSavedWords(language)
           const entry = words.find((item) => item.word === key)
-          if (entry) setRemoval({ word, language, lemma: entry.word, count: entry.examples.length })
-          return
+          if (!entry || entry.status !== status) {
+            setRemoval(undefined)
+            return
+          }
+          const count = entry.examples.length
+          if (value !== null || removal?.count !== count) {
+            setRemoval({ word, language, status, lemma: entry.word, count })
+            return
+          }
         }
         await setMark(language, word, value, { translation, example })
         setRemoval(undefined)
@@ -126,7 +141,7 @@ export function WordMarks({
     }
   }
 
-  if (removal && removal.word === word && removal.language === language && status) {
+  if (removal && removal.word === word && removal.language === language && removal.status === status) {
     return (
       <div data-confirm-word="" role="group">
         <small>{labels.confirm.replace('{word}', removal.lemma).replace('{count}', String(removal.count))}</small>
