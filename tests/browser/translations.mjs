@@ -300,7 +300,9 @@ try {
   await restored.filter({ hasText: 'DeepL' }).waitFor()
   await toggleTranslation()
   await line.waitFor({ state: 'hidden' })
-  await worker.evaluate(() => chrome.storage.local.set({ infoNotifications: false }))
+  const notifications = field('info-notifications')
+  assert.equal(await notifications.isChecked(), true)
+  await notifications.uncheck()
   await restored.waitFor({ state: 'detached' })
   console.log('PASS  the top-right quota notice expires and the primary recovers on a live response')
 
