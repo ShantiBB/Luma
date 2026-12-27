@@ -76,6 +76,11 @@ try {
   const original = await word.boundingBox()
   await word.hover()
   await waitForControls('1')
+  const font = await word.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  for (const [action, ratio] of Object.entries({ replay: 0.75, star: 5 / 6, translate: 0.625 })) {
+    const icon = await row.locator(`[data-${action}] svg`).boundingBox()
+    assert.ok(Math.abs(icon.width - font * ratio) < 0.02 && icon.height === icon.width, action)
+  }
   const background = await word.evaluate((el) => getComputedStyle(el).backgroundColor)
   const [red, green, blue, alpha = 1] = background.match(/[\d.]+/g).map(Number)
   assert.ok(alpha > 0 && Math.max(red, green, blue) - Math.min(red, green, blue) < 12, background)
@@ -213,11 +218,57 @@ try {
   console.log('PASS  replay at 2x and continuous playback from saved phrases')
 
   await page.mouse.move(10, 10)
-  await seek(1.2)
   await video.evaluate((v) => {
     v.playbackRate = 1
   })
   await popup.getByTestId('pause').selectOption('now')
+  await popup.getByTestId('resume').fill('0')
+  await page.bringToFront()
+  await seek(4.2)
+  await cue.filter({ hasText: 'Second.' }).waitFor()
+  const replay = await row.locator('[data-replay] svg').boundingBox()
+  const caption = await cue.boundingBox()
+  const favorite = await star.locator('svg').boundingBox()
+  const translate = await row.locator('[data-translate] svg').boundingBox()
+  const middle = (box) => box.x + box.width / 2
+  const gap = (a, b) => (a.x + a.width + b.x) / 2
+  const points = {
+    outsideLeft: replay.x - 1,
+    replay: middle(replay),
+    beforeText: gap(replay, caption),
+    text: middle(caption),
+    afterText: gap(caption, favorite),
+    star: middle(favorite),
+    betweenActions: gap(favorite, translate),
+    translate: middle(translate),
+    outsideRight: translate.x + translate.width + 1,
+  }
+  await video.evaluate((v) => v.play())
+  const pausedAt = []
+  for (const [name, x] of Object.entries(points)) {
+    await page.mouse.move(x, replay.y + replay.height / 2)
+    // Let the zero-delay resume timer fire even in a gap between controls.
+    const paused = await video.evaluate(async (v) => {
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      return v.paused
+    })
+    if (paused) pausedAt.push(name)
+  }
+  await video.evaluate((v) => v.pause())
+  assert.deepEqual(pausedAt, [
+    'replay',
+    'beforeText',
+    'text',
+    'afterText',
+    'star',
+    'betweenActions',
+    'translate',
+  ])
+  console.log('PASS  immediate pause spans the icons, subtitle and gaps, ending at the visible edges')
+
+  await page.mouse.move(10, 10)
+  await seek(1.2)
   await popup.getByTestId('resume').fill('600')
   await page.bringToFront()
   await video.evaluate((v) => v.play())

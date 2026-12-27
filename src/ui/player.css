@@ -29,20 +29,26 @@ body {
 .luma-row {
   --luma-accent: #8b5cf6;
   --luma-surface: rgb(20 20 20 / 50%);
-  --luma-action: clamp(30px, 1.1875em, 48px);
-  --luma-toggle: clamp(24px, 0.75em, 32px);
+  /* The layout reserves symmetric gutters so that the text stays centered. */
+  --luma-control-size: calc(1em * 2 / 3);
+  --luma-action: max(30px, 2.375 * var(--luma-control-size));
+  --luma-toggle: max(24px, 1.5 * var(--luma-control-size));
+  --luma-replay-size: calc(1.125 * var(--luma-control-size));
+  --luma-star-size: calc(1.25 * var(--luma-control-size));
+  --luma-translate-size: calc(0.9375 * var(--luma-control-size));
+  --luma-replay-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-replay-size)) / 2);
+  --luma-star-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-star-size)) / 2);
+  --luma-translate-edge: calc((var(--luma-toggle) - var(--luma-translate-size)) / 2);
   position: absolute;
   inset-inline: 0;
   margin-inline: auto;
   bottom: var(--luma-bottom, 10%);
-  /* Keep the antialiasing stable over changing video frames. */
-  will-change: transform;
+  isolation: isolate;
   width: max-content;
   max-width: 100%;
-  /* Match the gutters even when a track does not support replay. */
   padding: 0.125em calc(var(--luma-action) + var(--luma-toggle));
   color: #fff;
-  pointer-events: auto;
+  pointer-events: none;
   font:
     725 var(--luma-size, 32px) / 1.625 'Luma Roboto',
     Arial,
@@ -51,11 +57,29 @@ body {
   text-align: center;
   box-sizing: border-box;
 }
+/* Keep one continuous hover area between the outer icons, without catching
+   the pointer in the empty gutters or clipping keyboard focus outlines. */
+.luma-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--luma-translate-edge) 0 var(--luma-replay-edge);
+  z-index: -1;
+  pointer-events: auto;
+}
+.luma-row:not(:has([data-replay]))::before {
+  left: calc(var(--luma-action) + var(--luma-toggle));
+}
+.luma-row:not(:has([data-translate]))::before {
+  right: var(--luma-star-edge);
+}
 .luma-lines {
   min-width: 0;
+  pointer-events: auto;
 }
 [data-current],
 [data-translation] {
+  /* Stabilize text rendering without rounding the entire row's hit area. */
+  will-change: transform;
   white-space: pre-line;
   overflow-wrap: anywhere;
   text-shadow:
@@ -85,8 +109,8 @@ body {
   border-radius: 6px;
   background: transparent;
   font: inherit;
-  width: var(--luma-action);
-  height: var(--luma-action);
+  width: var(--luma-icon-size);
+  height: var(--luma-icon-size);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -103,15 +127,22 @@ body {
   outline-offset: 1px;
 }
 [data-replay] {
-  left: var(--luma-toggle);
-  color: rgb(144 60 160 / 55%);
+  --luma-icon-size: var(--luma-replay-size);
+  left: var(--luma-replay-edge);
+  color: var(--luma-accent);
 }
 [data-replay]:is(:hover, :focus-visible) {
-  color: #bd68d4;
+  color: #b699ff;
 }
 [data-star] {
-  right: var(--luma-toggle);
+  --luma-icon-size: var(--luma-star-size);
+  right: var(--luma-star-edge);
   color: rgb(231 208 112 / 55%);
+}
+.luma-row:has([data-translate]) [data-star] {
+  right: var(--luma-toggle);
+  width: var(--luma-action);
+  height: min(100%, var(--luma-action));
 }
 [data-star]:is(:hover, :focus-visible, [aria-pressed='true']) {
   color: #ffcb54;
@@ -121,14 +152,16 @@ body {
   cursor: default;
 }
 [data-translate] {
-  right: 0;
-  width: var(--luma-toggle);
+  --luma-icon-size: var(--luma-translate-size);
+  right: var(--luma-translate-edge);
   color: #ffffff94;
 }
 [data-translate]:is(:hover, :focus-visible, [aria-expanded='true']) {
   color: white;
 }
-.luma-row svg {
+.luma-row :is([data-replay], [data-star], [data-translate]) > svg {
+  width: var(--luma-icon-size);
+  height: var(--luma-icon-size);
   filter: drop-shadow(0 1px 2px #0009);
 }
 .luma-error {

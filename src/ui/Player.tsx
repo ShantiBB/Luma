@@ -36,7 +36,7 @@ export function Player({ session, setCaptions }: Props) {
               title={t.repeatPhrase}
               onClick={() => session.replay(cue, 'overlay')}
             >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+              <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
                 <circle cx="9" cy="9" r="9" />
                 <path d="M7 4.5 13 9 7 13.5Z" fill="#100b14" />
               </svg>
@@ -59,8 +59,6 @@ export function Player({ session, setCaptions }: Props) {
             }}
           >
             <svg
-              width="20"
-              height="20"
               aria-hidden="true"
               viewBox="0 0 24 24"
               fill={saved ? 'currentColor' : 'none'}
