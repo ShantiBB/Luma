@@ -46,6 +46,14 @@ body {
   content: '';
   flex: 0 1 max(var(--luma-bottom, 10%), var(--luma-controls-clearance, 0px) - var(--luma-video-bottom, 0px));
 }
+.luma-caption-stack {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+}
 .luma-row {
   --luma-accent: #8b5cf6;
   --luma-surface: rgb(20 20 20 / var(--luma-opacity, 50%));

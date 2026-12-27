@@ -88,3 +88,30 @@ it('disables steps when the track disappears or the platform cannot seek', () =>
     session.dispose()
   }
 })
+
+it('follows the hovered speaker through a correction, end pause and pinned text update', () => {
+  const { video, session, update } = setup()
+  const { getState } = session.store
+  const rows = [
+    { id: 'a', startTime: 1, endTime: 3, text: 'First' },
+    { id: 'b', startTime: 1.25, endTime: 3.25, text: 'Second' },
+  ]
+  const refresh = () => update({ trackId: 'overlap', language: 'eng', rows })
+  refresh()
+  session.hover(getState().active[0]!)
+  session.hover(getState().active[1]!)
+  expect(getState().panelCue?.text).toBe('Second')
+  rows[1]!.text = 'Corrected'
+  refresh()
+  video.currentTime = 3
+  video.dispatchEvent(new Event('timeupdate'))
+  expect(video.paused).toBe(false)
+  video.currentTime = 3.25
+  video.dispatchEvent(new Event('timeupdate'))
+  expect(video.paused).toBe(true)
+  expect(getState().active).toEqual([{ startMs: 1250, endMs: 3250, text: 'Corrected' }])
+  rows[1]!.text = 'Final correction'
+  refresh()
+  expect(getState().active[0]?.text).toBe('Final correction')
+  session.dispose()
+})

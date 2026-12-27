@@ -38,19 +38,19 @@ function dragValues(start: Drag, event: PointerEvent) {
 type Props = {
   session: Session
   settings: Settings
-  cue?: Cue
+  active: readonly Cue[]
   preview: boolean
-  children: ReactNode
+  children: (cue: Cue) => ReactNode
 }
 
-export function CaptionFrame({ session, settings, cue, preview, children }: Props) {
+export function CaptionFrame({ session, settings, active, preview, children }: Props) {
   const p = usePanelText()
   const frame = useRef<HTMLDivElement>(null)
   const row = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [draft, setDraft] = useState<ReturnType<typeof dragValues>>()
   const editable = !settings.subtitleLocked
-  if (!cue && !preview && !draft) return null
+  if (!active.length && !preview && !draft) return null
 
   function handle(mode: Drag['mode']) {
     return {
@@ -103,40 +103,43 @@ export function CaptionFrame({ session, settings, cue, preview, children }: Prop
 
   return (
     <div ref={frame} className="luma-caption-frame" style={style}>
-      <div
-        ref={row}
-        className="luma-row"
-        data-dragging={draft ? '' : undefined}
-        onPointerEnter={() => {
-          if (cue) session.hover(cue)
-        }}
-        onPointerLeave={() => session.hover(null)}
-      >
-        {cue ? (
-          children
-        ) : (
-          <div className="luma-lines" data-preview="">
-            <div data-current="">
-              <span>{p.sample}</span>
-            </div>
-            {settings.dualSubtitles && (
-              <div data-translation="">
-                <span>{p.sampleTranslation}</span>
+      <div ref={row} className="luma-caption-stack" onPointerLeave={() => session.hover(null)}>
+        {(active.length ? active : [undefined]).map((cue, index) => (
+          <div
+            key={cue ? JSON.stringify(cue) : 'preview'}
+            className="luma-row"
+            data-dragging={draft ? '' : undefined}
+            onPointerEnter={() => {
+              if (cue) session.hover(cue)
+            }}
+          >
+            {cue ? (
+              children(cue)
+            ) : (
+              <div className="luma-lines" data-preview="">
+                <div data-current="">
+                  <span>{p.sample}</span>
+                </div>
+                {settings.dualSubtitles && (
+                  <div data-translation="">
+                    <span>{p.sampleTranslation}</span>
+                  </div>
+                )}
+              </div>
+            )}
+            {editable && index === 0 && (
+              <div className="luma-handles" aria-hidden="true">
+                <div data-subtitle-move="" {...handle('move')} />
+                <div data-subtitle-resize="top-right" {...handle('resize')}>
+                  <svg viewBox="0 0 28 28" fill="none" strokeLinecap="round">
+                    <path d="M5 7h8a8 8 0 0 1 8 8v8" stroke="#372456" strokeWidth="9" />
+                    <path d="M5 7h8a8 8 0 0 1 8 8v8" stroke="currentColor" strokeWidth="5" />
+                  </svg>
+                </div>
               </div>
             )}
           </div>
-        )}
-        {editable && (
-          <div className="luma-handles" aria-hidden="true">
-            <div data-subtitle-move="" {...handle('move')} />
-            <div data-subtitle-resize="top-right" {...handle('resize')}>
-              <svg viewBox="0 0 28 28" fill="none" strokeLinecap="round">
-                <path d="M5 7h8a8 8 0 0 1 8 8v8" stroke="#372456" strokeWidth="9" />
-                <path d="M5 7h8a8 8 0 0 1 8 8v8" stroke="currentColor" strokeWidth="5" />
-              </svg>
-            </div>
-          </div>
-        )}
+        ))}
       </div>
     </div>
   )

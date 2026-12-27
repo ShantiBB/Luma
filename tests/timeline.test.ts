@@ -92,7 +92,7 @@ describe('Timeline', () => {
     expect(track.at(5500).latest).toBeUndefined()
   })
 
-  it('prepares the next three captions exactly as the overlay will show them', () => {
+  it('prepares the next three captions separately, without joining concurrent speakers', () => {
     const track = new Timeline()
     track.merge([
       { startTime: 1, endTime: 5, text: 'First' },
@@ -101,10 +101,10 @@ describe('Timeline', () => {
       { startTime: 3, endTime: null, text: 'No end' },
       { startTime: 6, endTime: 7, text: 'Last' },
     ])
-    const next = (ms: number) => upcomingLines(track.cues, ms, track.activeAt(ms), 3)
-    expect(next(0)).toEqual(['First', 'First\nSecond\nThird', 'First'])
-    expect(next(1000)).toEqual(['First\nSecond\nThird', 'First', 'Last'])
-    expect(next(2500)).toEqual(['First', 'Last'])
+    const next = (ms: number) => upcomingLines(track.cues, ms, 3)
+    expect(next(0)).toEqual(['First', 'Second', 'Third'])
+    expect(next(1000)).toEqual(['Second', 'Third', 'Last'])
+    expect(next(2500)).toEqual(['Last'])
     expect(next(5000)).toEqual(['Last'])
     expect(next(6000)).toEqual([])
   })

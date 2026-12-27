@@ -13,7 +13,7 @@ export function createPlayback(
 ) {
   let options: PlaybackOptions = { pause: 'end', resumeMs: 300, pauseAfterReplay: true }
   let ownedPause: 'hover' | 'replay' | null = null
-  let inside = false
+  let inside: Cue | null = null
   let dictionaryOpen = false
   let resumeTimer: ReturnType<typeof setTimeout> | undefined
   let endTimer: ReturnType<typeof setTimeout> | undefined
@@ -104,7 +104,8 @@ export function createPlayback(
     'emptied',
     () => {
       pendingPauses = 0
-      inside = dictionaryOpen = false
+      inside = null
+      dictionaryOpen = false
       reset()
     },
     { signal },
@@ -115,8 +116,8 @@ export function createPlayback(
   video.addEventListener('ratechange', checkEnd, { signal })
 
   function hover(cue: Cue | null) {
-    if (signal.aborted || inside === !!cue) return
-    inside = !!cue
+    if (signal.aborted || inside === cue) return
+    inside = cue
     if (target && target.source !== 'hover') return
     if (inside && options.pause === 'now' && !video.paused) {
       pause('hover')
@@ -154,6 +155,10 @@ export function createPlayback(
       updateResume()
     },
     hover,
+    correct(previous: Cue, next: Cue) {
+      if (inside === previous) inside = next
+      if (target?.cue === previous) target.cue = next
+    },
     sync() {
       // Pin the outgoing cue before the subtitle renderer changes its hover target.
       if (target && target.cue.endMs !== null && Math.round(video.currentTime * 1000) >= target.cue.endMs) {

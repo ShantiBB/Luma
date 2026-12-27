@@ -55,6 +55,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   const listeners = new AbortController()
   let trackId: string | null = null
   let pinned: Cue | null = null
+  let hovered: Cue | null = null
   let frame = 0
   let ended = false
   let notice: ReturnType<typeof setTimeout>
@@ -120,7 +121,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     const active = pinned ? [pinned] : position.active
     // The overlay follows the native interval exactly. In silence the panel
     // can also follow parts already loaded for browsing ahead of playback.
-    let panelCue = active[0] ?? position.latest
+    let panelCue = hovered && active.includes(hovered) ? hovered : active[0] ?? position.latest
     if (!active.length && extra.cues.length) {
       const additional = extra.at(Math.round(video.currentTime * 1000)).latest
       if ((additional?.endMs ?? -Infinity) > (panelCue?.endMs ?? -Infinity)) panelCue = additional
@@ -160,11 +161,18 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
       timeline.reset()
       extra.reset()
       pinned = null
+      hovered = null
       playback.dispose()
       playback = controller()
       trackId = id
     }
-    if (snapshot) timeline.merge(snapshot.rows)
+    if (snapshot) {
+      timeline.merge(snapshot.rows, (previous, next) => {
+        if (pinned === previous) pinned = next
+        if (hovered === previous) hovered = next
+        playback.correct(previous, next)
+      })
+    }
     store.setState({ rows: transcript(timeline.cues, extra.cues), language: snapshot?.language ?? '' })
     tick()
   })
@@ -189,7 +197,11 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
       playback.seek(start)
       return true
     },
-    hover: (cue: Cue | null) => playback.hover(cue),
+    hover(cue: Cue | null) {
+      hovered = cue
+      playback.hover(cue)
+      renderTime()
+    },
     dictionary: (open: boolean) => playback.dictionary(open),
     replay: (cue: Cue, source: 'overlay' | 'sidebar') => {
       if (adapter.capabilities.seek) playback.replay(cue, source)

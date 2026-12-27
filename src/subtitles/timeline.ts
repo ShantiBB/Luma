@@ -55,7 +55,7 @@ export class Timeline {
     this.cached = undefined
   }
 
-  merge(rows: readonly RawCue[]): boolean {
+  merge(rows: readonly RawCue[], onCorrection?: (previous: Cue, next: Cue) => void): boolean {
     let changed = false
     for (const { id, startTime, endTime, text } of rows) {
       const startMs = Math.round(startTime * 1000)
@@ -66,10 +66,13 @@ export class Timeline {
       // A stable cue ID can outlive text and timing corrections. Without one,
       // keep simultaneous speakers distinct by their original text and times.
       const identity = id ? 'id:' + id : key
-      if (this.entries.get(identity)?.key === key) continue
+      const previous = this.entries.get(identity)
+      if (previous?.key === key) continue
       const value = plainText(text)
       if (!value) continue
-      this.entries.set(identity, { key, cue: { startMs, endMs, text: value } })
+      const cue = { startMs, endMs, text: value }
+      this.entries.set(identity, { key, cue })
+      if (previous) onCorrection?.(previous.cue, cue)
       changed = true
     }
     if (!changed) return false
@@ -127,32 +130,12 @@ export class Timeline {
   }
 }
 
-export function captionText(active: readonly Cue[]) {
-  return active.map((cue) => cue.text).join('\n')
-}
-
-// Predict the next captions as displayed, including simultaneous speakers
-// and the remaining line when one speaker finishes before the other.
-export function upcomingLines(
-  rows: readonly Cue[],
-  positionMs: number,
-  active: readonly Cue[],
-  limit: number,
-) {
+export function upcomingLines(rows: readonly Cue[], positionMs: number, limit: number) {
   let index = firstAfter(rows.length, (i) => rows[i]!.startMs, positionMs)
-  let visible = active.slice()
   const lines: string[] = []
-  while (lines.length < limit) {
-    while (rows[index]?.endMs === null) index++
-    let change = rows[index]?.startMs ?? Infinity
-    for (const cue of visible) change = Math.min(change, cue.endMs ?? Infinity)
-    if (change === Infinity) break
-    visible = visible.filter((cue) => cue.endMs !== null && cue.endMs > change)
-    while (rows[index]?.startMs === change) {
-      const cue = rows[index++]!
-      if (cue.endMs !== null) visible.push(cue)
-    }
-    if (visible.length) lines.push(captionText(visible))
+  while (index < rows.length && lines.length < limit) {
+    const cue = rows[index++]!
+    if (cue.endMs !== null) lines.push(cue.text)
   }
   return lines
 }

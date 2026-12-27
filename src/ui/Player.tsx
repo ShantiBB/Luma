@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '../session/session'
-import { captionText, upcomingLines } from '../subtitles/timeline'
+import { upcomingLines } from '../subtitles/timeline'
 import { lookupId } from '../translation/lookup'
 import { useLabels } from '../locales'
 import { Sidebar } from './sidebar/Sidebar'
@@ -19,18 +19,18 @@ export function Player({ session, setCaptions }: Props) {
   const { active, error, phrases, saving, language, rows, panelCue, settings, preview } = useStore(
     session.store,
   )
-  const cue = active[0]
-  const text = captionText(active)
+  const visible = active.length > 0
+  const gap = visible ? undefined : panelCue
   // Only translation settings should invalidate lookahead after a failed lookup.
   const translationKey = lookupId({ kind: 'line', text: '', language }, settings)
   useEffect(() => {
     if (!settings.dualSubtitles || !language || !rows.length) return
     let cancelled = false
     async function prepare() {
-      const next = upcomingLines(rows, session.positionMs(), active, 3)
+      const next = upcomingLines(rows, session.positionMs(), 3)
       // Join the current request first. A seek or mode change drops the
       // remaining work without aborting a request shared with the sidebar.
-      for (const line of text ? [text, ...next] : next) {
+      for (const line of [...active.map((cue) => cue.text), ...next]) {
         if (cancelled) return
         const input = { kind: 'line' as const, text: line, language }
         const result = await session.lines.load(input, lookupId(input, settings))
@@ -41,65 +41,67 @@ export function Player({ session, setCaptions }: Props) {
     return () => {
       cancelled = true
     }
-  }, [session, active, text, rows, panelCue, language, settings.dualSubtitles, translationKey])
-  const saved = !!cue && phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)
-  const label = saved ? t.removePhrase : t.savePhrase
+  }, [session, active, rows, gap, language, settings.dualSubtitles, translationKey])
   useLayoutEffect(() => {
     // Removing a hovered line in a gap does not fire pointerleave on that line.
-    if (!cue) session.hover(null)
-    setCaptions(Boolean(cue))
+    if (!visible) session.hover(null)
+    setCaptions(visible)
     return () => setCaptions(false)
-  }, [cue, setCaptions, session])
+  }, [visible, setCaptions, session])
 
   return (
     <>
-      <CaptionFrame session={session} cue={cue} preview={preview} settings={settings}>
-        {cue && (
-          <>
-            {session.seekable && (
+      <CaptionFrame session={session} active={active} preview={preview} settings={settings}>
+        {(cue) => {
+          const saved = phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)
+          const label = saved ? t.removePhrase : t.savePhrase
+          return (
+            <>
+              {session.seekable && (
+                <button
+                  data-replay=""
+                  aria-label={t.repeatPhrase}
+                  {...shortcutHint(t.repeatPhrase, settings.repeatHotkey)}
+                  onClick={() => session.replay(cue, 'overlay')}
+                >
+                  <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+                    <circle cx="9" cy="9" r="9" />
+                    <path d="M7 4.5 13 9 7 13.5Z" fill="#100b14" />
+                  </svg>
+                </button>
+              )}
+              <Translation
+                key={language}
+                cue={cue}
+                session={session}
+                language={language}
+                text={cue.text}
+              />
               <button
-                data-replay=""
-                aria-label={t.repeatPhrase}
-                {...shortcutHint(t.repeatPhrase, settings.repeatHotkey)}
-                onClick={() => session.replay(cue, 'overlay')}
+                data-star=""
+                title={label}
+                aria-label={label}
+                aria-pressed={saved}
+                disabled={saving || cue.endMs === null}
+                onClick={(event) => {
+                  if (event.isTrusted) void session.togglePhrase(cue)
+                }}
               >
-                <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-                  <circle cx="9" cy="9" r="9" />
-                  <path d="M7 4.5 13 9 7 13.5Z" fill="#100b14" />
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill={saved ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.9"
+                >
+                  <path d="M12 2.4 15 8.6 22 9.6 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.6 9 8.6Z" />
                 </svg>
               </button>
-            )}
-            <Translation
-              key={JSON.stringify([language, ...active])}
-              cue={cue}
-              session={session}
-              language={language}
-              text={text}
-            />
-            <button
-              data-star=""
-              title={label}
-              aria-label={label}
-              aria-pressed={saved}
-              disabled={saving || cue.endMs === null}
-              onClick={(event) => {
-                if (event.isTrusted) void session.togglePhrase(cue)
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill={saved ? 'currentColor' : 'none'}
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.9"
-              >
-                <path d="M12 2.4 15 8.6 22 9.6 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.6 9 8.6Z" />
-              </svg>
-            </button>
-          </>
-        )}
+            </>
+          )
+        }}
       </CaptionFrame>
       <Sidebar session={session} />
       {error && (

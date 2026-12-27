@@ -9,6 +9,7 @@ const fixture = await readFile(new URL('../fixtures/youtube.html', import.meta.u
 const origin = 'https://www.youtube.com'
 const first = 'M7lc1UVf-VE'
 const second = 'aqz-KE-bpKQ'
+const overlapping = 'overlap_001'
 const profile = await mkdtemp(resolve('.output/yt-'))
 let context
 try {
@@ -32,6 +33,16 @@ try {
     if (url.pathname === '/watch') return route.fulfill({ contentType: 'text/html', body: fixture })
     if (url.pathname !== '/api/timedtext') return route.abort()
     const video = url.searchParams.get('v')
+    if (video === overlapping) {
+      return route.fulfill({
+        json: {
+          events: [
+            { tStartMs: 1000, dDurationMs: 2000, segs: [{ utf8: 'First line.' }] },
+            { tStartMs: 1250, dDurationMs: 2000, segs: [{ utf8: 'Second line.' }] },
+          ],
+        },
+      })
+    }
     if (url.searchParams.get('lang') === 'de') return route.fulfill({ status: 200, body: '' })
     if (url.searchParams.get('lang') === 'ru') {
       return route.fulfill({
@@ -329,6 +340,51 @@ try {
   await cue.filter({ hasText: 'First line.' }).waitFor()
   assert.deepEqual(errors, [])
   console.log('PASS  initially disabled page ignores early CC and captures the next response on activation')
+
+  await worker.evaluate(async () => {
+    self.lines = []
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message.type === 'luma:translate' && message.input.kind === 'line')
+        self.lines.push(message.input.text)
+    })
+    await chrome.storage.local.set({ quickTranslate: false })
+  })
+  await navigate('/watch?v=' + overlapping)
+  await cue.filter({ hasText: 'Second line.' }).waitFor()
+  await cue.locator('[data-word]').filter({ hasText: 'Second' }).click()
+  assert.equal(await card.locator('.luma-context').innerText(), 'Second line.')
+  await card.locator('[data-status="learn"]').click()
+  await card.locator('[data-status="learn"][aria-pressed=true]').waitFor()
+  assert.deepEqual(await worker.evaluate(() => self.marked.at(-1).example.cue), {
+    startMs: 1250,
+    endMs: 3250,
+    text: 'Second line.',
+  })
+  await page.keyboard.press('Escape')
+  const secondRow = page.locator('.luma-row').filter({ hasText: 'Second line.' })
+  await secondRow.hover()
+  await secondRow.locator('[data-translate]').click()
+  await secondRow.locator('[data-translation]').waitFor()
+  assert.deepEqual(await worker.evaluate(() => self.lines), ['Second line.'])
+  await secondRow.hover()
+  await secondRow.locator('[data-translate]').click()
+  await secondRow.locator('[data-translation]').waitFor({ state: 'detached' })
+  // The shorter row moves down after hiding the translation. Reveal its controls again.
+  await secondRow.hover()
+  await secondRow.locator('[data-star]').click()
+  await secondRow.locator('[data-star][aria-pressed=true]').waitFor()
+  await page.locator('luma-player [data-panel-open]').click()
+  await panel.locator('[data-tab="saved"]').click()
+  await panel.locator('.panel-line').filter({ hasText: 'Second line.' }).waitFor()
+  assert.equal(await panel.locator('.panel-line').count(), 1)
+  await panel.locator('[data-panel-close]').click()
+  await secondRow.hover()
+  await secondRow.locator('[data-replay]').click()
+  await page.waitForFunction(() => !video.paused && video.currentTime >= 1.25 && video.currentTime < 2)
+  await page.waitForFunction(() => video.paused && video.currentTime >= 3.249)
+  assert.equal(await cue.textContent(), 'Second line.')
+  assert.deepEqual(errors, [])
+  console.log('PASS  concurrent speakers keep separate word examples, translations, favorites and replay')
 } finally {
   await context?.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })
