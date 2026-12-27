@@ -42,7 +42,12 @@ export function parseSnapshot(raw: unknown, session: string): KinoSnapshot | nul
       !data.rows.every(isRow)
     )
       return
-    return { trackId: data.trackId, language: data.language, rows: data.rows }
+    return {
+      trackId: data.trackId,
+      language: data.language,
+      rows: data.rows,
+      ...(data.supplemental === true && { supplemental: true as const }),
+    }
   } catch {
     return
   }

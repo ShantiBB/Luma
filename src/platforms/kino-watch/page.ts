@@ -1,8 +1,15 @@
 import type { RawCue } from '../../subtitles/timeline'
+import type { TrackSnapshot } from '../adapter'
+import { readTranscript, transcriptPlan } from './transcript'
 
-export type KinoSnapshot = { trackId: string; language: string; rows: RawCue[] }
+export type KinoSnapshot = TrackSnapshot
 
-type Track = EventTarget & { language: string; mode?: string; cues?: ArrayLike<RawCue> | null }
+type Track = EventTarget & {
+  language: string
+  label?: string
+  mode?: string
+  cues?: ArrayLike<RawCue> | null
+}
 type TrackList = EventTarget & { selected?: Track | null }
 
 function unchanged(rows: RawCue[], cues: ArrayLike<RawCue>) {
@@ -27,6 +34,35 @@ export function observeKinoTrack(
   let previous: KinoSnapshot | null | undefined
   let unwatchList: (() => void) | undefined
   let unwatchTrack: (() => void) | undefined
+  let preload: AbortController | undefined
+
+  function cancelPreload() {
+    preload?.abort()
+    preload = undefined
+  }
+
+  function fillGaps() {
+    if (!player.hasAttribute?.('data-luma-panel')) return cancelPreload()
+    if (preload || !track || !previous) return
+    const plan = transcriptPlan(player, track, previous.rows)
+    if (!plan) return
+    const { trackId, language, rows } = previous
+    preload = new AbortController()
+    const { signal } = preload
+    void readTranscript(plan, rows, signal, (additional) => {
+      if (
+        signal.aborted ||
+        stopped ||
+        media.textTracks?.selected !== track ||
+        previous?.trackId !== trackId ||
+        previous.language !== language
+      )
+        return
+      emit({ trackId, language, rows: additional, supplemental: true })
+    }).catch(() => {
+      // Unsupported or unavailable CDN resources leave native cues intact.
+    })
+  }
 
   function watch(target: EventTarget | null | undefined, events: string[]) {
     if (!target?.addEventListener) return
@@ -45,11 +81,13 @@ export function observeKinoTrack(
     }
     const selected = list?.selected ?? null
     if (track !== selected) {
+      cancelPreload()
       unwatchTrack?.()
       track = selected
       unwatchTrack = watch(track, ['cue-change', 'add-cue', 'remove-cue', 'load', 'mode-change'])
     }
     if (!track || track.mode === 'disabled') {
+      cancelPreload()
       if (previous !== null) {
         previous = null
         emit(null)
@@ -67,7 +105,8 @@ export function observeKinoTrack(
       previous.language === track.language &&
       unchanged(previous.rows, cues)
     )
-      return
+      return fillGaps()
+    if (previous?.language !== track.language) cancelPreload()
     const rows = Array.from(cues, ({ startTime, endTime, text }) => ({
       startTime,
       endTime,
@@ -75,6 +114,7 @@ export function observeKinoTrack(
     }))
     previous = { trackId, language: track.language, rows }
     emit(previous)
+    fillGaps()
   }
   let pending = false
   let stopped = false
@@ -88,11 +128,15 @@ export function observeKinoTrack(
     })
   }
   const unwatchPlayer = watch(player, ['text-track-change', 'text-tracks-change'])
+  const panel = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(schedule)
+  panel?.observe(player, { attributes: true, attributeFilter: ['data-luma-panel'] })
   refresh()
   // The custom element can upgrade later or replace its list without an event.
   const timer = setInterval(refresh, 2000)
   return () => {
     stopped = true
+    cancelPreload()
+    panel?.disconnect()
     clearInterval(timer)
     unwatchPlayer?.()
     unwatchList?.()

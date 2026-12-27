@@ -10,6 +10,8 @@ export interface TrackSnapshot {
   trackId: string
   language: string
   rows: RawCue[]
+  /** Additional transcript rows for browsing, never a playback clock source. */
+  supplemental?: true
 }
 
 export interface PlayerControls {
