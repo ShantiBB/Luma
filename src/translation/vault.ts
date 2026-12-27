@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie'
-import { providers, type Provider } from './model'
+import { providers, keyProviders, type KeyProvider as Provider } from './model'
 
 type Credential = {
   provider: Provider
@@ -33,7 +33,7 @@ function serial<A extends unknown[], R>(operation: (...args: A) => Promise<R>) {
 }
 
 function checkProvider(provider: Provider) {
-  if (!providers.includes(provider)) throw new VaultError('missing-key')
+  if (!keyProviders.includes(provider)) throw new VaultError('missing-key')
 }
 
 // Keep credentials outside the dictionary database and chrome.storage.
@@ -47,7 +47,8 @@ export function createVault(name = 'luma-translators') {
     status: serial(async () => {
       const saved = await credentials.toCollection().primaryKeys()
       return {
-        configured: saved.length > 0,
+        configured: providers.some((provider) => saved.includes(provider)),
+        microsoft: saved.includes('microsoft'),
         deepl: saved.includes('deepl'),
         google: saved.includes('google'),
         yandex: saved.includes('yandex'),

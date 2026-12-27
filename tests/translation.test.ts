@@ -17,7 +17,7 @@ function setup() {
   return { library, http, vault, engine }
 }
 
-const yandex = { ...defaults, translator: 'yandex' as const }
+const yandex = { ...defaults, translator: 'yandex' as const, wordTranslator: 'yandex' as const }
 
 it('allows local translation as primary or fallback with saved API keys', async () => {
   const { engine, http, library } = setup()
@@ -200,7 +200,9 @@ it('deduplicates within a provider, language pair and kind but never crosses the
   const input = { ...line, text: 'Test' }
   for (const answer of ['word', 'line', 'reverse'])
     http.mockResolvedValueOnce(Response.json({ translations: [{ text: answer }] }))
-  expect(await engine.translate({ ...input, kind: 'word' }, defaults)).toMatchObject({ text: 'word' })
+  expect(
+    await engine.translate({ ...input, kind: 'word' }, { ...defaults, wordTranslator: 'deepl' }),
+  ).toMatchObject({ text: 'word' })
   expect(await engine.translate(input, defaults)).toMatchObject({ text: 'line' })
   expect(await engine.translate({ ...input, language: 'rus' }, defaults)).toMatchObject({ text: 'reverse' })
   expect(await engine.translate({ ...input, language: 'en-US' }, defaults)).toMatchObject({

@@ -29,12 +29,24 @@ function setup() {
 
 it('restores saved providers without a password after a fresh browser session', async () => {
   const { vault, open } = setup()
-  expect(await vault.status()).toEqual({ configured: false, google: false, deepl: false, yandex: false })
+  expect(await vault.status()).toEqual({
+    configured: false,
+    google: false,
+    deepl: false,
+    yandex: false,
+    microsoft: false,
+  })
   await vault.save('yandex', ' fake-yandex ')
   await vault.save('deepl', 'fake-deepl')
   vault.close()
   const restarted = open()
-  expect(await restarted.status()).toEqual({ configured: true, google: false, deepl: true, yandex: true })
+  expect(await restarted.status()).toEqual({
+    configured: true,
+    google: false,
+    deepl: true,
+    yandex: true,
+    microsoft: false,
+  })
   expect(await restarted.get('yandex')).toBe('fake-yandex')
   expect(await restarted.get('deepl')).toBe('fake-deepl')
   expect(await restarted.get('google')).toBeUndefined()
@@ -98,4 +110,10 @@ it('rejects unknown providers without creating any rows', async () => {
   const { vault } = setup()
   await expect(vault.save('unrecognized' as never, 'fake')).rejects.toThrow()
   expect((await vault.status()).configured).toBe(false)
+})
+
+it('keeps phrase translation keyless with only a dictionary key', async () => {
+  const { vault } = setup()
+  await vault.save('microsoft', 'fake')
+  expect(await vault.status()).toMatchObject({ configured: false, microsoft: true })
 })

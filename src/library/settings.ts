@@ -1,4 +1,4 @@
-import { translators, needsKey, type TranslationProvider } from '../translation/model'
+import { translators, needsKey, type TranslationProvider, type WordSource } from '../translation/model'
 import { contextInvalidated, observeLocalChanges } from './local-changes'
 
 export const defaults = {
@@ -8,6 +8,8 @@ export const defaults = {
   pauseAfterReplay: true,
   resumeMs: 300,
   translator: 'deepl' as TranslationProvider,
+  wordTranslator: 'inherit' as WordSource,
+  microsoftRegion: '',
   autoFallback: false,
   myMemoryFallback: false,
   fallbackTranslator: 'google' as TranslationProvider,

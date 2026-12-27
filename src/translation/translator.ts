@@ -3,21 +3,27 @@ import { fallbackFor, translationSettings, type Settings } from '../library/sett
 import {
   direction,
   isInput,
-  providers,
+  keyProviders,
   translators,
   needsKey,
   type Failure,
   type Input,
   type LocalTranslate,
-  type Provider,
+  type KeyProvider,
   type Result,
-  type TranslationProvider,
+  wordSources,
+  wordSelection,
+  type Source,
+  type Entry,
 } from './model'
 import { requestTranslation } from './providers'
 import { requestMyMemory } from './mymemory'
+import { requestEntry, microsoftEntry } from './dictionaries'
+import { offlineEntry } from './offline'
+import { token, wordKey } from '../library/marks'
 
 interface Keys {
-  get(provider: Provider): Promise<string | undefined>
+  get(provider: KeyProvider): Promise<string | undefined>
   status(): Promise<{ configured: boolean }>
 }
 
@@ -30,28 +36,38 @@ export function createTranslator(
   state?: Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove'>,
 ) {
   const flights = new Map<string, Promise<Result>>()
-  const cooldowns = new Map<TranslationProvider, Cooldown>()
+  // Avoid repeating a dictionary miss when reopening the same subtitle.
+  const misses = new Set<string>()
+  const cooldowns = new Map<Source, Cooldown>()
   let lifetime = new AbortController()
 
-  async function clearCooldown(provider: TranslationProvider) {
+  async function clearCooldown(provider: Source) {
     cooldowns.delete(provider)
     await state?.remove('luma.retry.' + provider)
   }
 
   function lookup(
     input: Input,
-    provider: TranslationProvider,
+    provider: Source,
     signal: AbortSignal,
     local: LocalTranslate = noPage,
+    region = '',
   ): Promise<Result> {
     const pair = direction(input.language)!
-    const text = input.text.trim()
-    const id = JSON.stringify([provider, pair.source, pair.target, input.kind, text])
+    const dictionary = !translators.some((value) => value === provider)
+    const text = dictionary ? token(input.text) : input.text.trim()
+    if (!text) return Promise.resolve({ error: 'unsupported' })
+    // Older entries may contain inflection notes or broken markup. Keep the paid translation cache.
+    const cacheSource = provider === 'freeDictionary' ? provider + ':v2' : provider
+    const id = JSON.stringify([cacheSource, pair.source, pair.target, input.kind, text])
     const ongoing = flights.get(id)
     if (ongoing) return ongoing
-    async function remote(provider: Provider | 'mymemory'): Promise<{ text: string } | { error: Failure }> {
+    async function remote(
+      provider: Exclude<Source, 'chrome' | 'freedict' | 'openRussian'>,
+      text: string,
+    ): Promise<{ text: string } | { entry: Entry } | { error: Failure }> {
       let key = ''
-      if (provider !== 'mymemory') {
+      if (needsKey(provider)) {
         key = (await vault.get(provider)) ?? ''
         if (!key) return { error: 'missing-key' }
       }
@@ -60,15 +76,20 @@ export function createTranslator(
         cooldowns.get(provider) ?? ((await state?.get(stateKey))?.[stateKey] as Cooldown | undefined)
       if (until && until.until > Date.now()) return { error: until.error }
       if (signal.aborted) return { error: 'disabled' }
+      if (misses.has(id)) return { error: 'no-entry' }
       // Reserve before sending. A timeout does not imply the server did not bill this request.
       if (provider === 'google' && !(await library.reserveGoogle([...text].length)))
         return { error: 'quota' }
       if (signal.aborted) return { error: 'disabled' }
       const timeout = AbortSignal.any([signal, AbortSignal.timeout(10000)])
       const result =
-        provider === 'mymemory'
-          ? await requestMyMemory(text, pair, timeout, http)
-          : await requestTranslation(provider, key, text, pair, timeout, http)
+        provider === 'microsoft'
+          ? await microsoftEntry(text, pair, key, region, timeout, http)
+          : provider === 'freeDictionary'
+            ? await requestEntry(text, pair, timeout, http)
+            : provider === 'mymemory'
+              ? await requestMyMemory(text, pair, timeout, http)
+              : await requestTranslation(provider, key, text, pair, timeout, http)
       if (signal.aborted) return { error: 'disabled' }
       if ('error' in result) {
         if (result.wait) {
@@ -82,17 +103,37 @@ export function createTranslator(
       return result
     }
 
-    async function run(): Promise<Result> {
+    async function run(text: string): Promise<Result> {
+      if (provider === 'freedict' || provider === 'openRussian') {
+        const found = await offlineEntry(provider, text, pair)
+        if (signal.aborted) return { error: 'disabled' }
+        if ('error' in found) return found
+        return { text: found.entry.meanings[0]!, entry: found.entry, provider, cached: false }
+      }
       const cached = await library.cached(id)
       if (signal.aborted) return { error: 'disabled' }
-      if (cached) return { text: cached, provider, cached: true }
-      const result = provider === 'chrome' ? await local(text, pair) : await remote(provider)
+      if (cached) {
+        if (!dictionary) return { text: cached, provider, cached: true }
+        const entry: Entry = JSON.parse(cached)
+        return { text: entry.meanings[0]!, entry, provider, cached: true }
+      }
+      const result = provider === 'chrome' ? await local(text, pair) : await remote(provider, text)
       if (signal.aborted) return { error: 'disabled' }
-      if ('error' in result) return result
+      if ('error' in result) {
+        if (result.error === 'no-entry') {
+          if (misses.size >= 256) misses.delete(misses.values().next().value!)
+          misses.add(id)
+        }
+        return result
+      }
+      if ('entry' in result) {
+        await library.cache(id, JSON.stringify(result.entry))
+        return { text: result.entry.meanings[0]!, entry: result.entry, provider, cached: false }
+      }
       await library.cache(id, result.text)
       return { text: result.text, provider, cached: false }
     }
-    const pending = run().finally(() => {
+    const pending = run(text).finally(() => {
       if (flights.get(id) === pending) flights.delete(id)
     })
     flights.set(id, pending)
@@ -104,9 +145,10 @@ export function createTranslator(
       lifetime.abort()
       lifetime = new AbortController()
       flights.clear()
+      misses.clear()
       if (clearCooldowns) {
-        for (const provider of providers) cooldowns.delete(provider)
-        await state?.remove(providers.map((provider) => 'luma.retry.' + provider))
+        for (const provider of keyProviders) cooldowns.delete(provider)
+        await state?.remove(keyProviders.map((provider) => 'luma.retry.' + provider))
       }
     },
     // The explicit popup check must exercise this key, even after a permission change.
@@ -128,16 +170,41 @@ export function createTranslator(
       await clearCooldown('yandex')
       return { ok: true }
     },
-    async translate(input: Input, settings: Settings, local?: LocalTranslate): Promise<Result> {
+    async translate(
+      input: Input,
+      settings: Settings,
+      local?: LocalTranslate,
+      more = false,
+    ): Promise<Result> {
       if (!settings.enabled || !settings['kino.watch']) return { error: 'disabled' }
       if (!isInput(input) || !direction(input.language)) return { error: 'unsupported' }
       try {
         const signal = lifetime.signal
+        if (input.kind === 'word') {
+          const selected = wordSelection(settings.wordTranslator)
+          if (!wordSources.includes(selected)) return { error: 'unsupported' }
+          const sources: Source[] = selected === 'inherit' ? ['openRussian', 'freedict'] : [selected]
+          for (const source of sources) {
+            const result = await lookup(input, source, signal, local, settings.microsoftRegion)
+            if (signal.aborted) return { error: 'disabled' }
+            if (more || !('error' in result) || result.error !== 'no-entry') return result
+          }
+        }
         if (!translators.includes(settings.translator)) return { error: 'unsupported' }
         const options = needsKey(settings.translator)
           ? translationSettings(settings, (await vault.status()).configured)
           : settings
         if (signal.aborted) return { error: 'disabled' }
+        // After a dictionary miss, skip the line fallback and never send words to MyMemory.
+        if (input.kind === 'word') {
+          const primary = wordSelection(options.translator)
+          if (primary !== 'chrome') {
+            const translated = await lookup(input, primary, signal, local)
+            if (signal.aborted) return { error: 'disabled' }
+            if ('text' in translated && wordKey(translated.text) !== wordKey(input.text)) return translated
+          }
+          return await lookup(input, 'chrome', signal, local)
+        }
         const primary = await lookup(input, options.translator, signal, local)
         if (!('error' in primary) || signal.aborted || !options.autoFallback) return primary
         if (options.translator === 'chrome' && !['chrome-unavailable', 'temporary'].includes(primary.error))

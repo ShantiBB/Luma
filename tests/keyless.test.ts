@@ -5,6 +5,7 @@ import { defaults } from '../src/library/settings'
 import { createChromeTranslator } from '../src/translation/chrome'
 import type { LocalTranslate } from '../src/translation/model'
 import { createTranslator } from '../src/translation/translator'
+import { usePackagedDictionaries } from './fixtures/dictionaries'
 
 const en = { source: 'en', target: 'ru' } as const
 const ru = { source: 'ru', target: 'en' } as const
@@ -61,6 +62,35 @@ it('does not send text away while waiting for a click, a language pack or a play
   }
   expect(await engine.translate(input, optedIn)).toEqual({ error: 'no-page' })
   expect(http).not.toHaveBeenCalled()
+  library.close()
+})
+
+it('keeps MyMemory for lines, bypassing legacy word settings, old cache and inherited fallback', async () => {
+  usePackagedDictionaries()
+  const { engine, http, local, library } = setup()
+  const word = { ...input, kind: 'word', text: 'LumaTest' } as const
+  await library.cache(JSON.stringify(['mymemory', 'en', 'ru', 'word', word.text]), 'wrong')
+  const primary = { ...defaults, translator: 'mymemory' } as const
+  local.mockResolvedValue({ text: 'ЛумаТест' })
+  for (const settings of [primary, { ...defaults, wordTranslator: 'mymemory' } as const]) {
+    expect(await engine.translate(word, settings, local)).toMatchObject({
+      provider: 'chrome',
+      text: 'ЛумаТест',
+    })
+  }
+  local.mockResolvedValue({ error: 'chrome-unavailable' })
+  expect(await engine.translate({ ...word, text: 'LumaChrome' }, optedIn, local)).toEqual({
+    error: 'chrome-unavailable',
+  })
+  expect(local).toHaveBeenCalledTimes(2)
+  expect(http).not.toHaveBeenCalled()
+  http.mockResolvedValueOnce(
+    Response.json({ responseStatus: 200, responseData: { translatedText: 'ЛумаТест' } }),
+  )
+  expect(await engine.translate({ ...word, kind: 'line' }, primary, local)).toMatchObject({
+    provider: 'mymemory',
+    text: 'ЛумаТест',
+  })
   library.close()
 })
 

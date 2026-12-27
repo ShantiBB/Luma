@@ -10,7 +10,7 @@ export function wordKey(word: string): string {
   return word.trim().toLowerCase().replace(/[‘’ʼ]/gu, "'").normalize('NFC')
 }
 
-function token(value: unknown): string | undefined {
+export function token(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 256) return
   const word = wordKey(value)
   if (/^\p{L}[\p{L}\p{M}]*(?:['-]\p{L}[\p{L}\p{M}]*)*$/u.test(word)) return word

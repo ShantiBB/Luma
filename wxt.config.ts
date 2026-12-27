@@ -13,6 +13,8 @@ export default defineConfig({
     description: 'Интерактивные субтитры, умная пауза и повтор реплик на kino.watch.',
     permissions: ['storage', 'alarms'],
     host_permissions: [
+      'https://api.cognitive.microsofttranslator.com/*',
+      'https://freedictionaryapi.com/*',
       'https://api-free.deepl.com/*',
       'https://translation.googleapis.com/*',
       'https://translate.api.cloud.yandex.net/*',

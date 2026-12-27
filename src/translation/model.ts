@@ -1,17 +1,38 @@
 export const providers = ['deepl', 'google', 'yandex'] as const
 export type Provider = (typeof providers)[number]
-export type KeyStatus = Record<Provider, boolean> & { configured: boolean }
+export const keyProviders = [...providers, 'microsoft'] as const
+export type KeyProvider = (typeof keyProviders)[number]
+export type KeyStatus = Record<KeyProvider, boolean> & { configured: boolean }
 export type KeyCommand =
   | { type: 'vault:status' | 'vault:clear-cache' | 'vault:test-yandex' }
-  | { type: 'vault:save'; provider: Provider; key: string }
-  | { type: 'vault:remove'; provider: Provider }
+  | { type: 'vault:save'; provider: KeyProvider; key: string }
+  | { type: 'vault:remove'; provider: KeyProvider }
 export const translators = ['chrome', 'mymemory', ...providers] as const
 export type TranslationProvider = (typeof translators)[number]
-export function needsKey(value: TranslationProvider): value is Provider {
-  return value !== 'chrome' && value !== 'mymemory'
+const allSources = [
+  'inherit',
+  'freedict',
+  'openRussian',
+  'freeDictionary',
+  'microsoft',
+  ...translators,
+] as const
+export type WordSource = (typeof allSources)[number]
+export const wordSources: readonly WordSource[] = allSources.filter((source) => source !== 'mymemory')
+// Old profiles can also be opened before the extension's update handler has run.
+export function wordSelection(provider: TranslationProvider): Exclude<TranslationProvider, 'mymemory'>
+export function wordSelection(provider: WordSource | 'dictionaryDev'): Exclude<WordSource, 'mymemory'>
+export function wordSelection(provider: WordSource | 'dictionaryDev') {
+  if (provider === 'dictionaryDev') return 'freedict'
+  return provider === 'mymemory' ? 'chrome' : provider
+}
+export type Source = Exclude<WordSource, 'inherit'>
+export function needsKey(value: WordSource): value is KeyProvider {
+  return keyProviders.some((provider) => provider === value)
 }
 export type Input = { kind: 'word' | 'line'; language: string; text: string }
 export type Failure =
+  | 'no-entry'
   | 'missing-key'
   | 'denied'
   | 'quota'
@@ -22,7 +43,8 @@ export type Failure =
   | 'unsupported'
   | 'storage'
   | 'disabled'
-export type Result = { text: string; provider: TranslationProvider; cached: boolean } | { error: Failure }
+export type Entry = { meanings: string[]; source: string }
+export type Result = { text: string; provider: Source; cached: boolean; entry?: Entry } | { error: Failure }
 export type Direction = { source: 'en' | 'ru'; target: 'en' | 'ru' }
 export type LocalFailure = {
   error: 'chrome-unavailable' | 'activation' | 'preparing' | 'no-page' | 'temporary'
