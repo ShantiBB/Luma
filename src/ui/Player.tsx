@@ -1,6 +1,8 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '../session/session'
+import { captionText, upcomingLines } from '../subtitles/timeline'
+import { lookupId } from '../translation/lookup'
 import { useLabels } from '../locales'
 import { Translation } from './Translation'
 
@@ -11,8 +13,30 @@ interface Props {
 
 export function Player({ session, setCaptions }: Props) {
   const t = useLabels()
-  const { active, error, phrases, saving, language } = useStore(session.store)
+  const { active, error, phrases, saving, language, rows, panelCue, settings } = useStore(
+    session.store,
+  )
   const cue = active[0]
+  const text = captionText(active)
+  useEffect(() => {
+    if (!settings.dualSubtitles || !language || !rows.length) return
+    let cancelled = false
+    async function prepare() {
+      const next = upcomingLines(rows, session.positionMs(), active, 3)
+      // Join the current request first. A seek or mode change drops the
+      // remaining work without aborting a request shared with the sidebar.
+      for (const line of text ? [text, ...next] : next) {
+        if (cancelled) return
+        const input = { kind: 'line' as const, text: line, language }
+        const result = await session.lines.load(input, lookupId(input, settings))
+        if ('error' in result && result.error !== 'too-long') return
+      }
+    }
+    void prepare()
+    return () => {
+      cancelled = true
+    }
+  }, [session, active, text, rows, panelCue, language, settings])
   const saved = !!cue && phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)
   const label = saved ? t.removePhrase : t.savePhrase
   useLayoutEffect(() => {
@@ -48,7 +72,7 @@ export function Player({ session, setCaptions }: Props) {
             session={session}
             cue={cue}
             language={language}
-            text={active.map((row) => row.text).join('\n')}
+            text={text}
           />
           <button
             data-star=""
