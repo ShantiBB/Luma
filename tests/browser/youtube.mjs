@@ -215,6 +215,34 @@ try {
       request.searchParams.set('lang', language)
       await fetch(request).then((response) => response.text())
     }, lang)
+  for (const key of ['enabled', 'youtube.com']) {
+    await worker.evaluate((key) => chrome.storage.local.set({ [key]: false }), key)
+    await page.locator('luma-player').waitFor({ state: 'detached' })
+    if (key === 'enabled') await switchLanguage('ru')
+    else {
+      await page.evaluate(async () => {
+        track.languageCode = 'ru'
+        const request = new XMLHttpRequest()
+        request.open('GET', url().replace('lang=en', 'lang=ru'))
+        await new Promise((resolve) => {
+          request.onload = resolve
+          request.send()
+        })
+      })
+    }
+    await worker.evaluate((key) => chrome.storage.local.set({ [key]: true }), key)
+    await page.locator('luma-player').waitFor({ state: 'attached' })
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    assert.equal(await cue.count(), 0, 'a track requested while ' + key + ' was off must stay native')
+    await native.waitFor()
+    await page.evaluate(() => {
+      track.languageCode = 'en'
+    })
+    await cue.filter({ hasText: 'First line.' }).waitFor()
+  }
+  console.log('PASS  disabled Luma ignores new fetch and XHR tracks, keeps previously active CC on restart')
   await switchLanguage('de')
   await cue.waitFor({ state: 'detached' })
   await native.waitFor()
@@ -265,8 +293,24 @@ try {
     .first()
     .waitFor({ state: 'detached' })
   await native.waitFor()
-  assert.deepEqual(errors, [])
   console.log('PASS  SPA navigation switches fetch captions and favorites, leaving watch cleans up')
+
+  await worker.evaluate(() => chrome.storage.local.set({ enabled: false }))
+  await page.goto(origin + '/watch?v=' + first)
+  await page.waitForFunction(() => video.readyState > 0 && player.dataset.loaded === 'First')
+  await page.evaluate(() => {
+    video.currentTime = 1.5
+  })
+  await pausedAt(1.5)
+  await worker.evaluate(() => chrome.storage.local.set({ enabled: true }))
+  await page.locator('luma-player').waitFor({ state: 'attached' })
+  await native.waitFor()
+  assert.equal(await cue.count(), 0)
+  await cc.click()
+  await cc.click()
+  await cue.filter({ hasText: 'First line.' }).waitFor()
+  assert.deepEqual(errors, [])
+  console.log('PASS  initially disabled page ignores early CC and captures the next response on activation')
 } finally {
   await context?.close()
   await rm(profile, { recursive: true, force: true, maxRetries: 3 })

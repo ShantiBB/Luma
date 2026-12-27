@@ -2,6 +2,7 @@ import { defineContentScript } from 'wxt/utils/define-content-script'
 import { ContentScriptContext } from 'wxt/utils/content-script-context'
 import { kinoWatch } from '../platforms/kino-watch'
 import { youtube } from '../platforms/youtube'
+import { setTrackActivity } from '../platforms/bridge'
 import { siteForUrl } from '../library/sites'
 import { createSession, type Session } from '../session/session'
 import { observeSettings, type Settings } from '../library/settings'
@@ -127,6 +128,7 @@ export default defineContentScript({
       setUiLanguage(next.uiLanguage)
       const active = next.enabled && next[adapter.id]
       if (!settings || active !== (settings.enabled && settings[adapter.id])) {
+        setTrackActivity(active)
         void chrome.runtime.sendMessage({ type: 'luma:site-icon', enabled: active }).catch(() => {})
       }
       settings = next
@@ -190,6 +192,7 @@ export default defineContentScript({
     }
     withLiveContext(() => chrome.runtime.onMessage.addListener(onCommand))
     ctx.onInvalidated(() => {
+      setTrackActivity(false)
       disconnect()
       unsubscribe()
       withLiveContext(() => chrome.runtime.onMessage.removeListener(onCommand))

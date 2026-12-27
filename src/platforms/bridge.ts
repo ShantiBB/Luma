@@ -2,10 +2,16 @@ import type { PlatformAdapter, TrackSnapshot } from './adapter'
 import type { RawCue } from '../subtitles/timeline'
 
 const events = {
+  active: 'luma:track:active',
   start: 'luma:track:subscribe',
   stop: 'luma:track:unsubscribe',
   data: 'luma:track:snapshot',
   ready: 'luma:track:ready',
+}
+
+// Activity is independent of the current player (SPA navigation, ads and early CC).
+export function setTrackActivity(active: boolean) {
+  document.dispatchEvent(new CustomEvent(events.active, { detail: active }))
 }
 
 function isRow(row: unknown): row is RawCue {
@@ -57,7 +63,14 @@ export function parseSnapshot(raw: unknown, session: string): TrackSnapshot | nu
 export function exposeTrack(
   selector: string,
   observe: (player: HTMLElement, emit: (snapshot: TrackSnapshot | null) => void) => () => void,
+  setActive?: (active: boolean) => void,
 ) {
+  if (setActive) {
+    document.addEventListener(events.active, (event) => {
+      const active = (event as CustomEvent).detail
+      if (typeof active === 'boolean') setActive(active)
+    })
+  }
   let stop: (() => void) | undefined
   document.addEventListener(events.start, (event) => {
     const player = event.target

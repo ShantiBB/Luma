@@ -19,39 +19,65 @@ type Captions = { source: Source; snapshot: TrackSnapshot }
 // is loading. Do not issue new requests, consume the player's streams or change
 // the result of a page request. Only inspect the desktop caption endpoint.
 function readCaptions(receive: (source: Source, body: unknown) => void) {
+  // The isolated script reads storage after document_start. Keep early responses
+  // untouched until it confirms activity, including on an initially disabled tab.
+  const ready = Promise.withResolvers<void>()
+  const controller = new AbortController()
+  const { signal } = controller
   const xhr = XMLHttpRequest.prototype
-  xhr.open = new Proxy(xhr.open, {
+  const originalOpen = xhr.open
+  const open = new Proxy(originalOpen, {
     apply(open, request: XMLHttpRequest, args) {
       const result = Reflect.apply(open, request, args)
+      if (signal.aborted) return result
       const source = captionSource(String(args[1]))
       if (source) {
         request.addEventListener(
           'loadend',
-          () => {
+          async () => {
+            await ready.promise
+            if (signal.aborted) return
             if (request.status !== 200 || !['', 'text', 'json'].includes(request.responseType)) return
             receive(source, request.response)
           },
-          { once: true },
+          { once: true, signal },
         )
       }
       return result
     },
   })
+  xhr.open = open
 
   const fetch = window.fetch
-  window.fetch = function (...args) {
+  const wrappedFetch: typeof fetch = function (this: Window, ...args) {
     const response = fetch.apply(this, args)
+    if (signal.aborted) return response
     const input = args[0]
     const source = captionSource(input instanceof Request ? input.url : String(input))
     if (source) {
       void response
         .then(async (result) => {
-          if (!result.ok || Number(result.headers.get('content-length')) > 8_000_000) return
-          receive(source, await result.clone().text())
+          if (signal.aborted || !result.ok || Number(result.headers.get('content-length')) > 8_000_000) return
+          const copy = result.clone()
+          await ready.promise
+          if (signal.aborted) return copy.body?.cancel()
+          const body = await copy.text()
+          if (!signal.aborted) receive(source, body)
         })
         .catch(() => {})
     }
     return response
+  }
+  window.fetch = wrappedFetch
+  return {
+    enable: ready.resolve,
+    dispose() {
+      controller.abort()
+      ready.resolve()
+      // Respect any other page scripts that subsequently wrapped these methods.
+      if (window.fetch === wrappedFetch) window.fetch = fetch
+      if (xhr.open === open) xhr.open = originalOpen
+    },
   }
 }
 
@@ -91,7 +117,7 @@ export function youtubeTracks() {
   // Luma after YouTube has already cached a caption response for this video.
   const tracks: Captions[] = []
   let refresh: (() => void) | undefined
-  readCaptions((source, body) => {
+  function receive(source: Source, body: unknown) {
     if (source.video !== watchId(new URL(location.href))) return
     const rows = parseTimedText(body, source.auto)
     if (!rows.length) return
@@ -101,9 +127,20 @@ export function youtubeTracks() {
     tracks.unshift({ source, snapshot: { trackId, language: source.translated || source.lang, rows } })
     if (tracks.length > 3) tracks.pop()
     refresh?.()
-  })
+  }
 
-  return (player: Player, emit: (data: TrackSnapshot | null) => void) => {
+  let reader: ReturnType<typeof readCaptions> | undefined = readCaptions(receive)
+  function setActive(active: boolean) {
+    if (active) {
+      reader ??= readCaptions(receive)
+      reader.enable()
+    } else {
+      reader?.dispose()
+      reader = undefined
+    }
+  }
+
+  function observe(player: Player, emit: (data: TrackSnapshot | null) => void) {
     const video = watchId(new URL(location.href))
     if (!video) return () => {}
     let previous: TrackSnapshot | null = null
@@ -125,4 +162,5 @@ export function youtubeTracks() {
       changes.disconnect()
     }
   }
+  return { observe, setActive }
 }

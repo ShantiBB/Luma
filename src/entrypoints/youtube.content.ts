@@ -8,6 +8,7 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
-    exposeTrack('#movie_player', youtubeTracks())
+    const tracks = youtubeTracks()
+    exposeTrack('#movie_player', tracks.observe, tracks.setActive)
   },
 })
