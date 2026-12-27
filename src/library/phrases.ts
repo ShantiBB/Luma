@@ -1,6 +1,19 @@
 import { Dexie } from 'dexie'
 import type { Cue } from '../subtitles/timeline'
-import { lemma } from '../vocabulary/words'
+import {
+  dataManagement,
+  exampleKey,
+  isQueued,
+  markKey,
+  nextUpdate,
+  phraseJob,
+  type MarkKey,
+  type PhraseJob,
+  type PhraseKey,
+  type SavedPhrase,
+  type WordJob,
+  type WordMark,
+} from './data'
 import {
   wordKey,
   type ExampleAction,
@@ -10,45 +23,10 @@ import {
   type WordStatus,
 } from './marks'
 
-type WordMark = SavedWord & { language: 'en' | 'ru'; form: string; updatedAt: number; jobId?: string }
-type MarkKey = [WordMark['language'], string]
-type WordJob = Pick<WordMark, 'language' | 'word' | 'jobId'>
-
-function markKey(language: WordMark['language'], word: string): MarkKey {
-  return [language, language === 'en' ? lemma(word) : wordKey(word)]
-}
-
-function exampleKey(text: string) {
-  return text
-    .normalize('NFC')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/gu, ' ')
-    .replace(/[\p{P}\s]+$/gu, '')
-}
-
-export type SavedPhrase = Cue & {
-  videoId: string
-  language: string
-  translation: string | null
-  updatedAt: number
-}
-
-type PhraseKey = [videoId: string, startMs: number, endMs: number]
+export type { SavedPhrase, PhraseJob } from './data'
 
 const GOOGLE_LIMIT = 450_000
 const DAY_MS = 86_400_000
-
-export type PhraseJob = {
-  id: string
-  kind: 'phrase'
-  videoId: string
-  language: string
-  startMs: number
-  endMs: number
-  text: string
-  createdAt: number
-}
 
 export function createLibrary(name = 'luma') {
   const db = new Dexie(name)
@@ -84,6 +62,7 @@ export function createLibrary(name = 'luma') {
   const queue = db.table<PhraseJob, string>('translationQueue')
   const translations = db.table<{ key: string; value: string }, string>('translationCache')
   const usage = db.table<{ day: number; characters: number }, number>('googleUsage')
+  const tables = { db, marks, phrases, queue, translations }
 
   async function list(videoId: string): Promise<SavedPhrase[]> {
     // Equal index values are ordered by the compound primary key (start, then end).
@@ -112,10 +91,8 @@ export function createLibrary(name = 'luma') {
       } else {
         const source = { videoId, language, startMs, endMs, text }
         const now = Date.now()
-        // A re-added phrase gets a new identity even within the same millisecond.
-        const id = crypto.randomUUID()
         await phrases.add({ ...source, translation: null, updatedAt: now })
-        await queue.add({ id, kind: 'phrase', ...source, createdAt: now })
+        await queue.add(phraseJob(source, now))
       }
       return list(videoId)
     })
@@ -134,13 +111,13 @@ export function createLibrary(name = 'luma') {
       current.text !== job.text
     ) return
     const phrase = await phrases.get([job.videoId, job.startMs, job.endMs])
-    if (phrase?.translation === null && phrase.language === job.language && phrase.text === job.text)
+    if (phrase && isQueued(phrase) && phrase.language === job.language && phrase.text === job.text)
       return phrase
   }
 
   async function pendingWord(job: WordJob) {
     const mark = await marks.get([job.language, job.word])
-    if (mark && !mark.translation?.trim() && mark.jobId === job.jobId) return mark
+    if (mark && isQueued(mark) && mark.jobId === job.jobId) return mark
   }
 
   async function isPending(job: PhraseJob | WordJob) {
@@ -148,17 +125,50 @@ export function createLibrary(name = 'luma') {
     return db.transaction('r', phrases, queue, async () => !!(await pendingPhrase(job)))
   }
 
-  async function complete(job: PhraseJob, translation: string): Promise<boolean> {
-    if (!translation.trim() || job.kind !== 'phrase') return false
+  // Both cancellation and completion must still refer to the current job.
+  async function finish(job: PhraseJob | WordJob, translation: string | null) {
+    if ('word' in job) {
+      return db.transaction('rw', marks, async () => {
+        const mark = await pendingWord(job)
+        if (!mark) return false
+        await marks.update([job.language, job.word], {
+          ...(translation === null ? { cancelled: true } : { translation }),
+          jobId: undefined,
+          updatedAt: nextUpdate(mark),
+        })
+        return true
+      })
+    }
     return db.transaction('rw', phrases, queue, async () => {
       const phrase = await pendingPhrase(job)
       if (!phrase) return false
       await phrases.update([job.videoId, job.startMs, job.endMs], {
-        translation,
-        updatedAt: Math.max(Date.now(), phrase.updatedAt + 1),
+        ...(translation === null ? { cancelled: true } : { translation }),
+        updatedAt: nextUpdate(phrase),
       })
       await queue.delete(job.id)
       return true
+    })
+  }
+
+  async function retryPhrase(videoId: string, startMs: number, endMs: number) {
+    const key: PhraseKey = [videoId, startMs, endMs]
+    return db.transaction('rw', phrases, queue, async () => {
+      const phrase = await phrases.get(key)
+      if (!phrase?.cancelled || phrase.translation !== null) return false
+      const updatedAt = nextUpdate(phrase)
+      await phrases.update(key, { cancelled: undefined, updatedAt })
+      await queue.add(phraseJob(phrase, updatedAt))
+      return true
+    })
+  }
+
+  function retryWords(key?: MarkKey) {
+    const selected = key ? marks.where(':id').equals(key) : marks.toCollection()
+    return selected.filter((mark) => !!mark.cancelled && !mark.translation).modify((mark) => {
+      delete mark.cancelled
+      mark.jobId = crypto.randomUUID()
+      mark.updatedAt = nextUpdate(mark)
     })
   }
 
@@ -195,17 +205,20 @@ export function createLibrary(name = 'luma') {
     return db.transaction('rw', marks, async () => {
       const current = await marks.get(key)
       const translation = current?.translation?.trim() ? current.translation : details.translation
+      const updatedAt = current ? nextUpdate(current) : Date.now()
+      const pending = !translation && !current?.cancelled
       await marks.put({
         language,
         word: key[1],
         form: current?.form ?? wordKey(word),
         status,
         translation,
-        ...(!translation && { jobId: current ? current.jobId : crypto.randomUUID() }),
-        examples: current?.examples ?? (details.example ? [details.example] : []),
-        updatedAt: Math.max(Date.now(), (current?.updatedAt ?? 0) + 1),
+        ...(pending && { jobId: current ? current.jobId : crypto.randomUUID() }),
+        ...(!translation && current?.cancelled && { cancelled: true }),
+        examples: current?.examples ?? (details.example ? [{ ...details.example, updatedAt }] : []),
+        updatedAt,
       })
-      return !translation
+      return pending
     })
   }
 
@@ -213,25 +226,10 @@ export function createLibrary(name = 'luma') {
   // deleted and re-added in the same millisecond.
   async function pendingWords(): Promise<WordJob[]> {
     const jobs: WordJob[] = []
-    await marks.each(({ language, word, jobId, translation }) => {
-      if (!translation?.trim()) jobs.push({ language, word, jobId })
+    await marks.filter(isQueued).each(({ language, word, jobId }) => {
+      jobs.push({ language, word, jobId })
     })
     return jobs
-  }
-
-  async function completeWord(job: WordJob, text: string) {
-    const translation = text.replace(/\u0301/gu, '').trim()
-    if (!translation || translation.length > 16_384) return false
-    return db.transaction('rw', marks, async () => {
-      const current = await pendingWord(job)
-      if (!current) return false
-      await marks.update([job.language, job.word], {
-        translation,
-        jobId: undefined,
-        updatedAt: Math.max(Date.now(), current.updatedAt + 1),
-      })
-      return true
-    })
   }
 
   async function updateExample(
@@ -244,6 +242,7 @@ export function createLibrary(name = 'luma') {
     return db.transaction('rw', marks, async () => {
       const current = await marks.get(markKey(language, word))
       if (!current) return { saved: false, changed: false }
+      const updatedAt = nextUpdate(current)
       const text = exampleKey(example.cue.text)
       const match = current.examples.find((item) => exampleKey(item.cue.text) === text)
       if (action === 'delete') {
@@ -259,23 +258,27 @@ export function createLibrary(name = 'luma') {
         // A lookup can finish after the user saves. Only fill missing translations
         // from the card, and only add another context on an explicit save.
         const append = !match && action === 'save'
-        const fillWord = !current.translation && !!translation
+        const fillWord = !current.translation && !current.cancelled && !!translation
         const fillLine = match && !match.translation && !!example.translation
         if (!append && !fillWord && !fillLine) return { saved: !!match, changed: false }
-        if (append) current.examples.push(example)
+        if (append) current.examples.push({ ...example, updatedAt })
         if (fillWord) {
           current.translation = translation
           delete current.jobId
         }
-        if (match && fillLine) match.translation = example.translation
+        if (match && fillLine) {
+          match.translation = example.translation
+          match.updatedAt = updatedAt
+        }
       }
-      current.updatedAt = Math.max(Date.now(), current.updatedAt + 1)
+      current.updatedAt = updatedAt
       await marks.put(current)
       return { saved: action !== 'delete' && (!!match || action === 'save'), changed: true }
     })
   }
 
   return {
+    ...dataManagement(tables),
     list,
     toggle,
     async readMarks(language: WordMark['language'], words: string[]): Promise<[string, WordStatus][]> {
@@ -288,9 +291,22 @@ export function createLibrary(name = 'luma') {
     setMark,
     isPending,
     pendingWords,
-    completeWord,
+    async completeWord(job: WordJob, text: string) {
+      const translation = text.replace(/\u0301/gu, '').trim()
+      if (!translation || translation.length > 16_384) return false
+      return finish(job, translation)
+    },
+    async complete(job: PhraseJob, translation: string) {
+      if (!translation.trim() || job.kind !== 'phrase') return false
+      return finish(job, translation)
+    },
+    cancel: (job: PhraseJob | WordJob) => finish(job, null),
+    retryPhrase,
+    retryWords: () => retryWords(),
+    async retryWord(language: WordMark['language'], word: string) {
+      return (await retryWords(markKey(language, word))) > 0
+    },
     updateExample,
-    complete,
     reserveGoogle,
     pending: async () => queue.orderBy('createdAt').toArray(),
     cached: async (key: string) => (await translations.get(key))?.value,

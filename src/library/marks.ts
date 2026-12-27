@@ -5,6 +5,7 @@ import { isVideoId, type Site } from './sites'
 export type WordStatus = 'learn' | 'known'
 export type WordExample = { videoId: string; cue: Cue; translation?: string }
 export type SavedWord = {
+  cancelled?: boolean
   word: string
   status: WordStatus
   translation?: string
@@ -41,7 +42,7 @@ function validTranslation(value: unknown) {
   return value === undefined || (typeof value === 'string' && value.length <= 16_384 && !!value.trim())
 }
 
-function parseExample(value: unknown, sender?: Site): WordExample | undefined {
+export function parseExample(value: unknown, sender?: Site): WordExample | undefined {
   if (!value || typeof value !== 'object') return
   const { videoId, cue, translation } = value as Partial<WordExample>
   if (
