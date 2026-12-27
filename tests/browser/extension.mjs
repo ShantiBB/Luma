@@ -117,20 +117,26 @@ try {
   const popup = await context.newPage()
   await popup.goto(new URL('/popup.html', worker.url()).href)
   await page.bringToFront()
-  const send = async (payload) =>
-    popup.evaluate(async (msg) => {
+  const status = () =>
+    popup.evaluate(async () => {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-      return chrome.tabs.sendMessage(tab.id, msg)
-    }, payload)
-  const status = () => send({ type: 'luma:status' })
+      return chrome.tabs.sendMessage(tab.id, { type: 'luma:status' })
+    })
   assert.equal((await status()).count, 2)
   await popup.getByTestId('global').waitFor()
-  assert.equal(await popup.getByTestId('site').count(), 0)
+  for (const id of ['ui-language', 'translator', 'word-translator', 'clear-cache']) {
+    await popup.getByTestId(id).waitFor()
+  }
+  for (const id of ['site', 'pause', 'resume', 'after-replay', 'dual', 'quick', 'hover-delay']) {
+    assert.equal(await popup.getByTestId(id).count(), 0, id + ' should not be in the popup')
+  }
+  assert.equal(await popup.locator('[data-appearance], [data-shortcuts], [data-setting]').count(), 0)
   const site = page.locator('luma-site button')
   const siteIcon = site.locator('svg')
   const previous = page.locator('luma-previous button')
   const next = page.locator('luma-next button')
   const controls = page.locator('luma-site, luma-previous, luma-next')
+  const openPanel = page.locator('luma-player [data-panel-open]')
   await page.evaluate(() => {
     // The native controls may be rendered after the video and the captions.
     addControls(player)
@@ -167,6 +173,7 @@ try {
       }
     }
     assert.equal(await controls.count(), 3)
+    await openPanel.waitFor()
   }
   async function checkToolbarSize(buttonSize, iconSize) {
     await page.waitForFunction(
@@ -212,7 +219,7 @@ try {
   assert.deepEqual(await site.boundingBox(), originalSite)
   await page.mouse.move(10, 10)
   await page.evaluate(() => document.body.classList.add('ui-hidden'))
-  for (const button of [site, previous, next]) assert.equal(await button.isVisible(), false)
+  for (const button of [site, previous, next, openPanel]) assert.equal(await button.isVisible(), false)
   await page.evaluate(() => document.body.classList.remove('ui-hidden'))
   await checkControls()
   await page.locator('.btn-episodes').evaluate((button) => button.remove())
@@ -376,19 +383,43 @@ try {
   await star.click()
   await page.locator('luma-player [data-star][aria-pressed=true]').waitFor()
   assert.equal((await status()).phrases.length, 1)
-  assert.equal(await send({ type: 'luma:replay', startMs: 4000, endMs: 6000 }), true)
+  await popup.reload()
+  await popup.getByTestId('global').waitFor()
+  assert.equal(await popup.locator('section, [data-testid="replay"]').count(), 0)
+  const originalWidth = (await video.boundingBox()).width
+  const panel = page.locator('.luma-panel')
+  await openPanel.click()
+  await panel.locator('[data-tab="saved"]').click()
+  const savedLine = panel.locator('.panel-line').filter({ hasText: 'Second.' })
+  await savedLine.hover()
+  await savedLine.locator('[data-panel-play]').click()
+  await page.waitForFunction(() => !video.paused && video.currentTime >= 4 && video.currentTime < 6)
   await page.waitForFunction(() => !video.paused && video.currentTime > 6.1)
   await video.evaluate((v) => v.pause())
+  await panel.locator('header button[aria-pressed]').click()
+  const settings = panel.locator('.panel-settings')
+  const pause = settings.getByTestId('pause')
+  const resume = settings.getByTestId('resume')
+  assert.equal(await pause.inputValue(), 'end')
+  assert.equal(await resume.inputValue(), '300')
+  await pause.press('ArrowUp')
+  await waitForPopup(pause, (select) => select.value === 'now')
+  await resume.fill('0')
+  await resume.blur()
+  await waitForPopup(worker, async () => {
+    const saved = await chrome.storage.local.get(['pause', 'resumeMs'])
+    return saved.pause === 'now' && saved.resumeMs === 0
+  })
+  await panel.locator('[data-panel-close]').click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction((width) => video.getBoundingClientRect().width === width, originalWidth)
   assert.deepEqual(errors, [])
-  console.log('PASS  replay at 2x and continuous playback from saved phrases')
+  console.log('PASS  streamlined popup, playback settings in the sidebar and continuous replay from Saved')
 
   await page.mouse.move(10, 10)
   await video.evaluate((v) => {
     v.playbackRate = 1
   })
-  await popup.getByTestId('pause').selectOption('now')
-  await popup.getByTestId('resume').fill('0')
-  await page.bringToFront()
   await seek(4.2)
   await cue.filter({ hasText: 'Second.' }).waitFor()
   const replay = await row.locator('[data-replay] svg').boundingBox()
@@ -434,8 +465,7 @@ try {
 
   await page.mouse.move(10, 10)
   await seek(1.2)
-  await popup.getByTestId('resume').fill('600')
-  await page.bringToFront()
+  await worker.evaluate(() => chrome.storage.local.set({ resumeMs: 600 }))
   await video.evaluate((v) => v.play())
   await cue.hover()
   await page.waitForFunction(() => video.paused)
@@ -449,8 +479,7 @@ try {
   assert.equal(await video.evaluate((v) => v.currentTime), held)
   await site.click()
   await cue.waitFor()
-  await popup.getByTestId('pause').selectOption('off')
-  await page.bringToFront()
+  await worker.evaluate(() => chrome.storage.local.set({ pause: 'off' }))
   await video.evaluate((v) => v.play())
   await cue.hover()
   await page.waitForFunction(() => video.currentTime > 3.1)

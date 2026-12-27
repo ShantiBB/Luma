@@ -1,4 +1,6 @@
 @import 'tailwindcss/utilities.css' source(none);
+@import './sidebar/sidebar.css';
+@import './player-settings.css';
 @import './appearance-settings.css';
 @source "./Player.tsx";
 

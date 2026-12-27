@@ -46,7 +46,7 @@ try {
     return route.abort()
   })
 
-  // MV3 worker fetches are separate from page routes. Only packaged icons may use native fetch.
+  // MV3 worker fetches are separate from page routes. Only packaged assets may use native fetch.
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   assert.ok(worker.url().startsWith('chrome-extension://'))
   await worker.evaluate(
@@ -56,7 +56,11 @@ try {
       const localFetch = self.fetch.bind(self)
       self.fetch = async (input, init) => {
         const request = new Request(input, init)
-        if (request.url.startsWith(chrome.runtime.getURL('icon/'))) return localFetch(request)
+        if (
+          request.url.startsWith(chrome.runtime.getURL('icon/')) ||
+          request.url.startsWith(chrome.runtime.getURL('dictionaries/'))
+        )
+          return localFetch(request)
         const isDeepL = request.url === 'https://api-free.deepl.com/v2/translate'
         const isGoogle = request.url === 'https://translation.googleapis.com/language/translate/v2'
         const isYandex = request.url === 'https://translate.api.cloud.yandex.net/translate/v2/translate'
@@ -151,6 +155,7 @@ try {
   }
   const waitForPhrase = waitForSavedPhrase.bind(null, popup, tab)
 
+  await field('word-translator').selectOption('chrome')
   await seek(4.5, 'Second')
   await word.click()
   await dictionary.locator('a[href*="deepl.com"]').waitFor()
@@ -191,6 +196,7 @@ try {
   await waitForPhrase(4000, 'deepl-fixture-Second.')
   await toggleTranslation()
   await line.filter({ hasText: 'deepl-fixture-Second.' }).waitFor()
+  await field('word-translator').selectOption('deepl')
   await word.hover()
   await tooltip.filter({ hasText: 'deepl-fixture-' }).waitFor()
   const translated = await calls()
@@ -217,12 +223,19 @@ try {
   console.log('PASS  local cache after reload and queue recovery after restoring a missing primary key')
 
   await field('translator').selectOption('google')
-  await field('dual').check()
+  await page.bringToFront()
+  await ui.locator('[data-panel-open]').click()
+  const panel = ui.locator('.luma-panel')
+  await panel.locator('header button[aria-pressed]').click()
+  const dual = panel.locator('.panel-settings').getByTestId('dual')
+  await dual.click()
   await line.filter({ hasText: 'google-fixture-' }).waitFor()
   assert.ok((await calls()).some((call) => call.provider === 'google'))
-  await field('dual').uncheck()
+  await dual.click()
   await line.waitFor({ state: 'hidden' })
-  console.log('PASS  switching to Google and rendering dual subtitles')
+  await panel.locator('[data-panel-close]').click()
+  await panel.waitFor({ state: 'hidden' })
+  console.log('PASS  selecting Google in the popup and toggling dual subtitles in the sidebar')
 
   async function checkYandexKey(authorized) {
     const offset = (await calls()).length
@@ -253,8 +266,10 @@ try {
   })
   const before = (await calls()).length
   await seek(4.5, 'Second')
-  await word.hover()
-  await tooltip.filter({ hasText: 'google-fixture-' }).waitFor()
+  await toggleTranslation()
+  await line.filter({ hasText: 'google-fixture-' }).waitFor()
+  await toggleTranslation()
+  await line.waitFor({ state: 'hidden' })
   const requests = await calls()
   assert.deepEqual(
     requests.slice(before).map((c) => c.provider),
@@ -270,14 +285,15 @@ try {
     self.exhausted = 'google'
   })
   const beforeFallback = (await calls()).length
-  await word.hover()
-  await tooltip.filter({ hasText: 'yandex-fixture-First' }).waitFor()
+  await toggleTranslation()
+  await line.filter({ hasText: 'yandex-fixture-First' }).waitFor()
   assert.deepEqual((await calls()).slice(beforeFallback), [
-    { provider: 'google', authorized: true, text: 'First' },
-    yandexRequest('First'),
+    { provider: 'google', authorized: true, text: 'First\nline.' },
+    yandexRequest('First\nline.'),
   ])
+  await toggleTranslation()
+  await line.waitFor({ state: 'hidden' })
   await page.mouse.move(5, 5)
-  await tooltip.waitFor({ state: 'hidden' })
   console.log('PASS  Google 429 falls back to the selected Yandex translator')
 
   await field('fallback').uncheck()
@@ -318,6 +334,7 @@ try {
     })
     await checkYandexCue('Другой', 'Другой пример.')
   }
+  await field('word-translator').selectOption('yandex')
   const beforeYandex = (await calls()).length
   await checkYandexTracks()
   const liveCalls = await calls()

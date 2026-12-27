@@ -1,3 +1,37 @@
-.player-shell.ui-hidden #player :is(luma-site, luma-previous, luma-next) {
+.player-shell.ui-hidden #player :is(luma-site, luma-previous, luma-next),
+.player-shell.ui-hidden #player luma-player::part(panel-open) {
   visibility: hidden;
+}
+
+#player[data-luma-panel] > :is(media-provider, .player-overlay, .player-captions) {
+  width: calc(100% - var(--luma-panel-width)) !important;
+  inset-inline: 0 auto !important;
+}
+#player[data-luma-panel] media-provider video {
+  width: 100% !important;
+  object-fit: contain !important;
+}
+#player[data-luma-panel] > .desktop-center-controls {
+  left: calc((100% - var(--luma-panel-width)) / 2) !important;
+}
+#player[data-luma-compact] .player-controls-row {
+  gap: 3px !important;
+}
+#player[data-luma-compact] .volume-slider {
+  width: 70px !important;
+}
+#player[data-luma-compact] .volume-control:not(:hover, :focus-within) .volume-slider {
+  width: 0 !important;
+}
+#player[data-luma-compact] .player-controls-row .control-button {
+  width: 34px !important;
+  height: 34px !important;
+}
+#player[data-luma-compact] .player-controls-row .control-button svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+#player[data-luma-compact] .desktop-center-controls {
+  scale: var(--luma-scale);
+  transform-origin: 0 0;
 }

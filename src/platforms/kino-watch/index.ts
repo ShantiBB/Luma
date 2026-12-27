@@ -9,7 +9,7 @@ export const kinoWatch: PlatformAdapter = {
     fullTranscript: false,
     seek: true,
     customSubtitles: true,
-    sidebar: false,
+    sidebar: true,
     fullscreen: true,
   },
   find() {

@@ -4,6 +4,7 @@ import type { Session } from '../session/session'
 import { captionText, upcomingLines } from '../subtitles/timeline'
 import { lookupId } from '../translation/lookup'
 import { useLabels } from '../locales'
+import { Sidebar } from './sidebar/Sidebar'
 import { Translation } from './Translation'
 import { shortcutHint } from './shortcuts'
 import { CaptionFrame } from './CaptionFrame'
@@ -98,6 +99,7 @@ export function Player({ session, setCaptions }: Props) {
           </>
         )}
       </CaptionFrame>
+      <Sidebar session={session} />
       {error && (
         <div className="luma-error" role="status">
           {t[error]}
