@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'wxt'
+import { toolbarIcon } from './src/ui/toolbar-icon'
 
 export default defineConfig({
   srcDir: 'src',
@@ -8,6 +9,7 @@ export default defineConfig({
   vite: () => ({ plugins: [tailwindcss()] }),
   manifest: {
     name: 'Luma',
+    action: { default_icon: toolbarIcon(true) },
     description: 'Интерактивные субтитры, умная пауза и повтор реплик на kino.watch.',
     permissions: ['storage', 'alarms'],
     host_permissions: ['https://api-free.deepl.com/*', 'https://translation.googleapis.com/*'],

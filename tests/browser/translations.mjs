@@ -33,15 +33,17 @@ try {
     return route.abort()
   })
 
-  // MV3 worker fetches are separate from the page route. Never delegate to native fetch.
+  // MV3 worker fetches are separate from page routes. Only packaged icons may use native fetch.
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   assert.ok(worker.url().startsWith('chrome-extension://'))
   await worker.evaluate(
     ({ deepl, google }) => {
       self.calls = []
       self.exhausted = false
+      const localFetch = self.fetch.bind(self)
       self.fetch = async (input, init) => {
         const request = new Request(input, init)
+        if (request.url.startsWith(chrome.runtime.getURL('icon/'))) return localFetch(request)
         const isDeepL = request.url === 'https://api-free.deepl.com/v2/translate'
         const isGoogle = request.url === 'https://translation.googleapis.com/language/translate/v2'
         if ((!isDeepL && !isGoogle) || request.method !== 'POST') {

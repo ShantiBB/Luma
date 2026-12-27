@@ -78,6 +78,10 @@ export default defineContentScript({
       stop()
     }
     const unsubscribe = observeSettings((next) => {
+      const active = next.enabled && next['kino.watch']
+      if (!settings || active !== (settings.enabled && settings['kino.watch'])) {
+        void chrome.runtime.sendMessage({ type: 'luma:site-icon', enabled: active }).catch(() => {})
+      }
       settings = next
       if (!next.enabled) return disconnect()
       if (checkTimer === undefined) {

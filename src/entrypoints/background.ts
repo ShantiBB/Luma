@@ -1,3 +1,4 @@
+import { toolbarIcon } from '../ui/toolbar-icon'
 import { defineBackground } from 'wxt/utils/define-background'
 import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
@@ -56,12 +57,23 @@ export default defineBackground(() => {
   function runQueue() {
     void drain().catch(() => chrome.alarms.create(retryAlarm, { delayInMinutes: 5 }))
   }
-  chrome.runtime.onStartup.addListener(runQueue)
-  chrome.runtime.onInstalled.addListener(runQueue)
+  async function start() {
+    runQueue()
+    const { enabled } = await settings()
+    await chrome.action.setIcon({ path: toolbarIcon(enabled) })
+  }
+  chrome.runtime.onStartup.addListener(start)
+  chrome.runtime.onInstalled.addListener(start)
   chrome.alarms.onAlarm.addListener(({ name }) => {
     if (name === retryAlarm) runQueue()
   })
   chrome.storage.local.onChanged.addListener((changes) => {
+    if (changes.enabled) {
+      const { newValue } = changes.enabled
+      void chrome.action.setIcon({
+        path: toolbarIcon(typeof newValue === 'boolean' ? newValue : defaults.enabled),
+      })
+    }
     if (['enabled', 'kino.watch', 'translator', 'autoFallback'].some((k) => k in changes)) {
       void translator.invalidate()
       runQueue()
@@ -121,6 +133,14 @@ export default defineBackground(() => {
       return true
     }
     if (!sender.tab || new URL(sender.url).origin !== 'https://kino.watch') return
+    if (sender.tab.id !== undefined && message.type === 'luma:site-icon' && typeof message.enabled === 'boolean') {
+      // The tab can close while Chrome loads the icon.
+      chrome.action.setIcon({ tabId: sender.tab.id, path: toolbarIcon(message.enabled) }).then(
+        () => reply(true),
+        () => reply(false),
+      )
+      return true
+    }
     if (message.type === 'luma:translate' && isInput(message.input)) {
       const input = message.input
       settings()

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
@@ -282,6 +283,20 @@ try {
   await checkControls()
   assert.equal(await native.isVisible(), false)
 
+  // Chrome exposes no icon getter. Record successful updates in this profile's MV3 worker.
+  const defaultIcons = await worker.evaluate(() => {
+    const setIcon = chrome.action.setIcon.bind(chrome.action)
+    self.toolbarIcons = []
+    self.siteIcons = []
+    chrome.action.setIcon = async (details) => {
+      const paths = { ...details.path }
+      const perTab = details.tabId !== undefined
+      await setIcon(details)
+      if (perTab) self.siteIcons.push(paths)
+      else self.toolbarIcons.push(paths)
+    }
+    return chrome.runtime.getManifest().action.default_icon
+  })
   const host = page.locator('luma-player')
   await site.click()
   await host.waitFor({ state: 'detached' })
@@ -298,15 +313,32 @@ try {
   await native.waitFor()
   assert.equal(await native.evaluate((n) => n.style.visibility), 'visible')
   assert.equal(await video.evaluate((v) => v.currentTime), 7.5)
+  await waitForPopup(worker, () => self.siteIcons.length >= 1)
+  assert.equal(await worker.evaluate(() => self.toolbarIcons.length), 0)
   await popup.getByTestId('global').click()
   await site.waitFor({ state: 'detached' })
   assert.equal(await host.count(), 0)
+  await waitForPopup(worker, () => self.toolbarIcons.length >= 1)
+  const disabledIcons = await worker.evaluate(() => self.toolbarIcons[0])
+  assert.deepEqual(await worker.evaluate(() => self.siteIcons.at(-1)), disabledIcons)
+  for (const size of [16, 32]) {
+    assert.match(defaultIcons[size], /\.png$/)
+    assert.ok(disabledIcons[size].endsWith('disabled/' + size + '.png'))
+    assert.notEqual(disabledIcons[size], defaultIcons[size])
+  }
   await popup.getByTestId('global').click()
+  await waitForPopup(worker, () => self.toolbarIcons.length >= 2)
+  const restoredIcons = await worker.evaluate(() => self.toolbarIcons.at(-1))
+  for (const size of [16, 32]) assert.equal(restoredIcons[size], defaultIcons[size])
+  assert.deepEqual(await worker.evaluate(() => self.siteIcons.at(-1)), disabledIcons)
   await page.bringToFront()
   await page.locator('luma-site button[aria-pressed=false]').waitFor()
   assert.equal(await host.count(), 0)
   await site.press('Enter')
   await cue.waitFor()
+  await waitForPopup(worker, () => self.siteIcons.length >= 2)
+  assert.deepEqual(await worker.evaluate(() => self.siteIcons.at(-1)), defaultIcons)
+  console.log('PASS  Chrome toolbar icon reflects the global switch and the kino.watch tab override')
   await checkControls()
   assert.equal(await site.getAttribute('aria-pressed'), 'true')
   assert.equal(await host.count(), 1)
