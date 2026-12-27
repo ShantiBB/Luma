@@ -5,6 +5,8 @@ import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
+const originalSize = 25
+const translationSize = 20
 const dir = resolve('.output/chrome-mv3')
 const fixture = await readFile(new URL('../fixtures/kino-watch.html', import.meta.url), 'utf8')
 const url = 'https://kino.watch/item/view/test/s1e1'
@@ -92,7 +94,7 @@ try {
 
   await page.goto(url)
   await row.getByText('Готов идти?', { exact: true }).waitFor()
-  await checkText(32, 24, 0.5)
+  await checkText(originalSize, translationSize, 0.5)
   await style(original, 'borderRadius', '4px')
   await style(original, 'paddingLeft', '13px')
   for (const height of [1080, 240, 540]) {
@@ -102,7 +104,7 @@ try {
         element.style.width = Math.max(1280, value * 16 / 9) + 'px'
       }
     }, height)
-    await checkText((32 * height) / 720, (24 * height) / 720, 0.5)
+    await checkText((originalSize * height) / 720, (translationSize * height) / 720, 0.5)
   }
   await style(original, 'borderRadius', '3px')
   await style(original, 'paddingLeft', '9.75px')
@@ -113,13 +115,15 @@ try {
   await panel.locator('header button[aria-pressed]').click()
   await panel.locator('details[data-appearance] > summary').click()
   assert.ok(await setting('subtitleAutoScale').isChecked())
+  assert.ok(await setting('subtitleShadow').isChecked())
+  assert.equal(await setting('subtitleLineGap').inputValue(), '4')
   assert.ok(await lock.isChecked())
   assert.ok(await bottom.isEnabled())
   assert.equal(await bottom.inputValue(), '10')
   await setting('subtitleAutoScale').click()
-  await checkText(32, 24, 0.5)
-  assert.equal(await setting('subtitleSize').inputValue(), '32')
-  assert.equal(await setting('translationSize').inputValue(), '24')
+  await checkText(originalSize, translationSize, 0.5)
+  assert.equal(await setting('subtitleSize').inputValue(), String(originalSize))
+  assert.equal(await setting('translationSize').inputValue(), String(translationSize))
   const keys = await panel.locator('[data-appearance] [data-setting]').evaluateAll((fields) =>
     fields.map((el) => el.dataset.setting),
   )
@@ -132,7 +136,7 @@ try {
     }
     await reset(key).click()
   }
-  await checkText(32, 24, 0.5)
+  await checkText(originalSize, translationSize, 0.5)
   await setting('subtitleFont').press('g')
   await style(original, 'fontFamily', 'Georgia, serif')
   await reset('subtitleFont').click()
@@ -198,9 +202,9 @@ try {
     await opacity.press(value >= 30 ? 'PageDown' : 'ArrowLeft')
     await waitForPopup(opacity, (input, target) => input.valueAsNumber === target, value)
   }
-  await checkText(32, 24, 0.25)
+  await checkText(originalSize, translationSize, 0.25)
   await setting('translationSize').fill('22')
-  await checkText(32, 22, 0.25)
+  await checkText(originalSize, 22, 0.25)
   console.log('PASS  fixed font sizes, live background adjustment and centering beside the panel')
 
   const initial = await row.boundingBox()
@@ -236,9 +240,9 @@ try {
   )
   const after = await row.boundingBox()
   assert.ok(Math.abs(before.y - after.y - 70) < 6)
-  await checkText(32, 22, 0.25)
+  await checkText(originalSize, 22, 0.25)
   await drag(corner, 44, -44)
-  await waitForPopup(worker, async () => (await chrome.storage.local.get('subtitleSize')).subtitleSize > 32)
+  await waitForPopup(worker, async (size) => (await chrome.storage.local.get('subtitleSize')).subtitleSize > size, originalSize)
   const saved = await worker.evaluate(() =>
     chrome.storage.local.get(['subtitleSize', 'translationSize', 'subtitleBottom']),
   )
@@ -266,7 +270,7 @@ try {
   await panel.locator('header button[aria-pressed]').click()
   await panel.locator('details[data-appearance] > summary').click()
   await panel.locator('[data-reset-appearance]').click()
-  await checkText(32, 24, 0.5)
+  await checkText(originalSize, translationSize, 0.5)
   await style(panel, 'colorScheme', 'light')
   await style(original, 'fontWeight', '725')
   await style(translated, 'fontWeight', '600')
@@ -291,9 +295,9 @@ try {
   await lock.click()
   await waitForPopup(lock, (input) => !input.checked)
   await drag(corner, -44, 44)
-  await waitForPopup(worker, async () => (await chrome.storage.local.get('subtitleSize')).subtitleSize < 32)
+  await waitForPopup(worker, async (size) => (await chrome.storage.local.get('subtitleSize')).subtitleSize < size, originalSize)
   const smaller = await worker.evaluate(() => chrome.storage.local.get(['subtitleSize', 'translationSize']))
-  assert.ok(smaller.translationSize < 24)
+  assert.ok(smaller.translationSize < translationSize)
   await checkText(smaller.subtitleSize, smaller.translationSize, 0.5)
   await bottom.press('End')
   await waitForPopup(bottom, (input) => input.valueAsNumber === 90)
@@ -317,18 +321,18 @@ try {
   await style(sample.locator('[data-status="known"]'), 'color', 'rgb(34, 255, 204)')
   await appearance.locator('[data-reset-appearance]').click()
   await style(sample.locator('[data-status="known"]'), 'color', 'rgb(146, 255, 206)')
-  await checkText(32, 24, 0.5)
+  await checkText(originalSize, translationSize, 0.5)
   const previewHeight = (await appearance.locator('.appearance-preview').boundingBox()).height
   const font = await sampleText.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  assert.ok(Math.abs(font - (32 * previewHeight) / 720) < 0.1)
+  assert.ok(Math.abs(font - (originalSize * previewHeight) / 720) < 0.1)
   await appearance.locator('[data-setting="subtitleAutoScale"]').click()
   await appearance.locator('[data-setting="subtitleSize"]').fill('29')
   await style(sampleText, 'fontSize', '29px')
   await style(original, 'fontSize', '29px')
-  await style(sample.locator('[data-translation] > span'), 'fontSize', '24px')
+  await style(sample.locator('[data-translation] > span'), 'fontSize', translationSize + 'px')
   await appearance.locator('[data-reset-setting="subtitleSize"]').click()
-  await style(sampleText, 'fontSize', '32px')
-  await style(original, 'fontSize', '32px')
+  await style(sampleText, 'fontSize', originalSize + 'px')
+  await style(original, 'fontSize', originalSize + 'px')
   assert.deepEqual(errors, [])
   console.log('PASS  Playback shows a scaled sample and updates the open player on edit and reset')
 } finally {

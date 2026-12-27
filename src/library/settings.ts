@@ -23,8 +23,8 @@ export const appearanceRanges = {
 
 export const appearanceDefaults = {
   subtitleFont: 'Roboto' as (typeof subtitleFonts)[number],
-  subtitleSize: 32,
-  translationSize: 24,
+  subtitleSize: 25,
+  translationSize: 20,
   subtitleWeight: 725,
   translationWeight: 600,
   subtitleColor: '#ffffff',
