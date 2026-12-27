@@ -12,8 +12,9 @@ import { PlayerSettings } from '../PlayerSettings'
 import { shortcutHint } from '../shortcuts'
 import { Panel, Visibility, interval, observeVisible, type PanelNotice, type PanelSelection } from './Line'
 import { Saved, Transcript } from './Lists'
+import { Words } from './Words'
 
-const tabs = ['subtitles', 'saved'] as const
+const tabs = ['subtitles', 'words', 'saved'] as const
 type Tab = (typeof tabs)[number]
 
 function ResizeHandle() {
@@ -170,6 +171,7 @@ const ScrollArea = memo(function ScrollArea({
         <div>
           <Visibility.Provider value={visibility}>
             {tab === 'subtitles' && <Transcript />}
+            {tab === 'words' && <Words rewind={() => container.current?.scrollTo(0, 0)} />}
             {tab === 'saved' && <Saved />}
           </Visibility.Provider>
         </div>
