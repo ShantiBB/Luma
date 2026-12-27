@@ -17,6 +17,7 @@ afterEach(() => {
 it('resumes words independently of phrases, reports progress and retries only missing translations', async () => {
   const library = createLibrary()
   await library.setMark('en', 'apple', 'learn')
+  await library.setMark('en', 'banana', 'learn')
   await library.setMark('en', 'ran', 'known')
   await library.toggle('kino.watch/video', 'en', { text: 'I ran.', startMs: 100, endMs: 500 })
   const sender = { id: 'luma', url: 'https://kino.watch/player', tab: { id: 1 }, documentId: 'player' }
@@ -63,6 +64,8 @@ it('resumes words independently of phrases, reports progress and retries only mi
     await send({ type: 'luma:local-ready' })
     await vi.waitFor(() => expect(translate).toHaveBeenCalledTimes(2))
     expect(await list()).toMatchObject({ translating: true })
+    // The worker already has a snapshot with banana, but hasn't sent it yet.
+    await send({ type: 'marks:set', language: 'en', word: 'banana', status: null })
     release()
     await vi.waitFor(async () => {
       expect(await list()).toMatchObject({
@@ -71,6 +74,7 @@ it('resumes words independently of phrases, reports progress and retries only mi
       })
     })
     expect(translate).toHaveBeenCalledTimes(3)
+    expect(translate.mock.calls.map(([input]) => input.text)).not.toContain('banana')
     expect(clear).not.toHaveBeenCalled()
     expect(await library.pending()).toHaveLength(1)
     options.wordTranslator = 'freedict'

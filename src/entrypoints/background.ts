@@ -104,7 +104,7 @@ export default defineBackground(() => {
       const site = videoSite(job.videoId)
       const options = await settings()
       if (!options.enabled) return false
-      if (!site || !options[site]) continue
+      if (!site || !options[site] || !(await library.isPending(job))) continue
       const input = { kind: 'line' as const, language: job.language, text: job.text }
       const result = await translator.translate(input, options, forQueue(options, site))
       if ('error' in result) {
@@ -136,6 +136,7 @@ export default defineBackground(() => {
       // One lookup at a time. A miss can require an API or a language pack,
       // but later words may still be available in the bundled dictionaries.
       for (const job of jobs) {
+        if (!(await library.isPending(job))) continue
         if (wordRevision !== revision) break
         const input = { kind: 'word' as const, language: job.language, text: job.word }
         const result = await translator.translate(input, options, forQueue(options))
