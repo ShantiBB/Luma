@@ -25,7 +25,7 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     isolateEvents: isolatedEvents,
     onMount(container) {
       const root = createRoot(container)
-      root.render(<Player session={session} setCaptions={setCaptions} />)
+      root.render(<Player session={session} />)
       return root
     },
     onRemove(root) {
@@ -37,9 +37,12 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
   setupShortcuts(session, signal)
   if (adapter.capabilities.sidebar) setupPanel(session, signal)
   ui.mount()
-  ui.uiContainer.dataset.theme = session.store.getState().settings.uiTheme
-  const unsubscribe = session.store.subscribe(({ settings }, previous) => {
+  const initial = session.store.getState()
+  ui.uiContainer.dataset.theme = initial.settings.uiTheme
+  setCaptions(initial.hideNativeCaptions)
+  const unsubscribe = session.store.subscribe(({ settings, hideNativeCaptions }, previous) => {
     if (settings.uiTheme !== previous.settings.uiTheme) ui.uiContainer.dataset.theme = settings.uiTheme
+    if (hideNativeCaptions !== previous.hideNativeCaptions) setCaptions(hideNativeCaptions)
   })
   function resize() {
     const rect = video.getBoundingClientRect()
@@ -60,7 +63,6 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
   const layers = new MutationObserver(() => {
     // Some players replace the contents of their container on a quality change.
     if (layoutRoot.isConnected && !ui.shadowHost.isConnected) layoutRoot.append(ui.shadowHost)
-    setCaptions(!!ui.shadow.querySelector('.luma-lines:not([data-preview]) [data-current]'))
   })
   layers.observe(layoutRoot, { childList: true, subtree: true })
   signal.addEventListener(

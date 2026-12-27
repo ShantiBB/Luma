@@ -48,6 +48,22 @@ describe('Timeline', () => {
     expect(active(2999)).toEqual(['Long', 'Brief'])
   })
 
+  it('checks nearby display intervals without treating untimed rows as coverage', () => {
+    const track = new Timeline()
+    track.merge([
+      { startTime: 0, endTime: null, text: 'Untimed' },
+      { startTime: 1, endTime: 4, text: 'Long' },
+      { startTime: 2, endTime: 3, text: 'Brief' },
+      { startTime: 4.12, endTime: null, text: 'Untimed again' },
+    ])
+    expect(track.hasCueNear(0, 250)).toBe(false)
+    expect(track.hasCueNear(750, 250)).toBe(true)
+    expect(track.hasCueNear(4249, 250)).toBe(true)
+    expect(track.hasCueNear(4250, 250)).toBe(false)
+    track.reset()
+    expect(track.hasCueNear(2000, 250)).toBe(false)
+  })
+
   it('updates cue timing by ID, preserves other loaded segments and resets IDs with the track', () => {
     const track = new Timeline()
     const first = { id: 'a', startTime: 1, endTime: 3, text: 'First' }

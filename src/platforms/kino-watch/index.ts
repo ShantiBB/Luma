@@ -26,21 +26,6 @@ export const kinoWatch: PlatformAdapter = {
   placeControls,
   subscribe,
   captions({ player }) {
-    let hidden: HTMLElement | null = null
-    let previous = '',
-      priority = ''
-    return (showCustom) => {
-      const current = showCustom ? player.querySelector<HTMLElement>('.player-captions') : null
-      if (hidden === current) return
-      if (hidden && hidden.style.visibility === 'hidden') {
-        hidden.style.setProperty('visibility', previous, priority)
-      }
-      hidden = current
-      if (current) {
-        previous = current.style.visibility
-        priority = current.style.getPropertyPriority('visibility')
-        current.style.setProperty('visibility', 'hidden', 'important')
-      }
-    }
+    return (custom) => player.toggleAttribute('data-luma-captions', custom)
   },
 }

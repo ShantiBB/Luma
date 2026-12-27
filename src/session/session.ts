@@ -11,9 +11,14 @@ import { createLineBuffer, lookupId, requestLookup } from '../translation/lookup
 import type { Input } from '../translation/model'
 import { createNotifications, type Notice } from './notifications'
 
+// Native players can draw the next cue early or clear the last one late.
+// Guard only their layer, keeping Luma playback and cue times exact.
+const captionMarginMs = 250
+
 type View = {
   preview: boolean
   active: readonly Cue[]
+  hideNativeCaptions: boolean
   panelCue: Cue | undefined
   canPrevious: boolean
   canNext: boolean
@@ -44,6 +49,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   const store = createStore<View>(() => ({
     preview: false,
     active: [],
+    hideNativeCaptions: false,
     panelCue: undefined,
     canPrevious: false,
     canNext: false,
@@ -127,8 +133,10 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   }
 
   function renderTime() {
-    const position = currentFrame()
+    const time = positionMs()
+    const position = timeline.at(time)
     const active = pinned ? [pinned] : position.active
+    const hideNativeCaptions = !!active.length || timeline.hasCueNear(time, captionMarginMs)
     // The overlay follows the native interval exactly. In silence the panel
     // can also follow parts already loaded for browsing ahead of playback.
     let panelCue = hovered && active.includes(hovered) ? hovered : active[0] ?? position.latest
@@ -142,11 +150,12 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     if (
       state.canPrevious !== canPrevious ||
       state.canNext !== canNext ||
+      state.hideNativeCaptions !== hideNativeCaptions ||
       state.panelCue !== panelCue ||
       state.active.length !== active.length ||
       state.active.some((cue, i) => cue !== active[i])
     ) {
-      store.setState({ active, panelCue, canPrevious, canNext })
+      store.setState({ active, panelCue, canPrevious, canNext, hideNativeCaptions })
     }
   }
 

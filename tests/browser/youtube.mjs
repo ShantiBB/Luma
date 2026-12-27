@@ -90,6 +90,27 @@ try {
   })
   await cue.filter({ hasText: 'First line.' }).waitFor()
   await native.waitFor({ state: 'hidden' })
+  for (const seconds of [3, 3.05, 3.95]) {
+    await page.evaluate((time) => {
+      video.currentTime = time
+    }, seconds)
+    await pausedAt(seconds)
+    const flashed = await native.evaluate(async (layer, time) => {
+      layer.textContent = time < 3.5 ? 'First line.' : 'Second line.'
+      for (let frame = 0; frame < 2; frame++) {
+        await new Promise(requestAnimationFrame)
+        if (layer.checkVisibility({ visibilityProperty: true })) return true
+      }
+      return false
+    }, seconds)
+    assert.equal(flashed, false, 'native captions flashed at ' + seconds)
+    assert.equal(await cue.count(), 0, 'unexpected Luma caption at ' + seconds)
+  }
+  await page.evaluate(() => {
+    video.currentTime = 1.5
+  })
+  await cue.filter({ hasText: 'First line.' }).waitFor()
+  console.log('PASS  YouTube caption repaints stay hidden near both edges of a gap')
   assert.equal(await replay.evaluate((button) => getComputedStyle(button).opacity), '0')
   assert.equal(await site.getAttribute('aria-pressed'), 'true')
   await next.waitFor()

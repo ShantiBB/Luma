@@ -35,4 +35,5 @@
 
 #movie_player[data-luma-captions] .ytp-caption-window-container {
   visibility: hidden !important;
+  opacity: 0 !important;
 }

@@ -46,9 +46,24 @@ try {
   await cue.waitFor()
   assert.equal(await cue.textContent(), 'First\nline.')
   assert.equal(await native.isVisible(), false)
-  await seek(3.2)
-  await cue.waitFor({ state: 'hidden' })
-  await native.waitFor()
+  for (const seconds of [3, 3.05, 3.5, 3.95]) {
+    await seek(seconds)
+    if (seconds === 3.5) {
+      await native.waitFor()
+    } else {
+      // The player can repaint its own text just after a cue ends or just before the next one.
+      const flashed = await native.evaluate(async (layer, time) => {
+        layer.textContent = time < 3.5 ? 'First line.' : 'Second.'
+        for (let frame = 0; frame < 2; frame++) {
+          await new Promise(requestAnimationFrame)
+          if (layer.checkVisibility({ visibilityProperty: true })) return true
+        }
+        return false
+      }, seconds)
+      assert.equal(flashed, false, 'native captions flashed at ' + seconds)
+    }
+    assert.equal(await cue.count(), 0, 'unexpected Luma caption at ' + seconds)
+  }
   await seek(4.5)
   await cue.waitFor()
   assert.equal(await cue.textContent(), 'Second.')

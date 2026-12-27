@@ -3,6 +3,11 @@
   visibility: hidden;
 }
 
+#player[data-luma-captions] .player-captions {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
 #player[data-luma-panel] > :is(media-provider, .player-overlay, .player-captions) {
   width: calc(100% - var(--luma-panel-width)) !important;
   inset-inline: 0 auto !important;

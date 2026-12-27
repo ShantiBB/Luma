@@ -50,6 +50,25 @@ function setup(seek = true) {
   return { video, session, update }
 }
 
+it('keeps native captions hidden around cue boundaries without extending the displayed text', async () => {
+  const { session, video, update } = setup()
+  function seek(currentTime: number) {
+    video.currentTime = currentTime
+    video.dispatchEvent(new Event('timeupdate'))
+    return session.store.getState()
+  }
+  expect(seek(1.9)).toMatchObject({ active: [{ text: 'First' }], hideNativeCaptions: true })
+  expect(seek(2)).toMatchObject({ active: [{ text: 'Second' }], hideNativeCaptions: true })
+  expect(seek(3)).toMatchObject({ active: [], hideNativeCaptions: true })
+  expect(seek(3.1)).toMatchObject({ active: [], hideNativeCaptions: true })
+  expect(seek(3.5)).toMatchObject({ active: [], hideNativeCaptions: false })
+  expect(seek(3.9)).toMatchObject({ active: [], hideNativeCaptions: true })
+  expect(seek(4)).toMatchObject({ active: [{ text: 'Third' }], hideNativeCaptions: true })
+  update(null)
+  expect(session.store.getState()).toMatchObject({ active: [], hideNativeCaptions: false })
+  session.dispose()
+})
+
 it('distinguishes a full store from other phrase write failures even with notices turned off', async () => {
   const { session, video } = setup()
   session.configure({ ...defaults, infoNotifications: false })

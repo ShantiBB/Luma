@@ -97,6 +97,14 @@ export class Timeline {
     return this.at(positionMs).active
   }
 
+  // The maximum end among cues starting in or before the window also
+  // covers overlapping speakers. Rows without an end never mask captions.
+  hasCueNear(positionMs: number, marginMs: number) {
+    const after = firstAfter(this.rows.length, (i) => this.rows[i]!.startMs, positionMs + marginMs)
+    const end = this.latestByEnd[after - 1]?.endMs
+    return end != null && end > positionMs - marginMs
+  }
+
   at(positionMs: number): Frame {
     if (this.cached && this.cached.from <= positionMs && positionMs < this.cached.until) {
       return this.cached

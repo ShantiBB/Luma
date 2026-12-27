@@ -12,10 +12,9 @@ import { Notifications } from './Notifications'
 
 interface Props {
   session: Session
-  setCaptions: (visible: boolean) => void
 }
 
-export function Player({ session, setCaptions }: Props) {
+export function Player({ session }: Props) {
   const t = useLabels()
   const { active, notices, phrases, saving, language, rows, panelCue, settings, preview } = useStore(
     session.store,
@@ -46,9 +45,7 @@ export function Player({ session, setCaptions }: Props) {
   useLayoutEffect(() => {
     // Removing a hovered line in a gap does not fire pointerleave on that line.
     if (!visible) session.hover(null)
-    setCaptions(visible)
-    return () => setCaptions(false)
-  }, [visible, setCaptions, session])
+  }, [visible, session])
 
   return (
     <>
