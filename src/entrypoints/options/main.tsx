@@ -4,9 +4,9 @@ import { observeSettings, type Settings } from '../../library/settings'
 import { sites, type Site } from '../../library/sites'
 import { setUiLanguage, useUiLanguage } from '../../locales'
 import { LumaLogo } from '../../ui/LumaLogo'
-import { PlaybackPanel } from './SiteSettings'
 import { Preferences } from '../popup/Preferences'
 import { DataPanel } from './DataPanel'
+import { PlaybackPanel, SitesPanel } from './SiteSettings'
 import '../popup/style.css'
 import '../../ui/player-settings.css'
 import '../../ui/appearance-settings.css'
@@ -32,7 +32,6 @@ function Options() {
   const [settings, setSettings] = useState<Settings>()
   const [tab, select] = useState<typeof tabs[number]>('general')
   const [site, setSite] = useState<Site>(sites[0])
-  const [error, setError] = useState(false)
   useEffect(() => observeSettings(setSettings), [])
   useLayoutEffect(() => {
     if (!settings) return
@@ -42,9 +41,9 @@ function Options() {
   const title = labels[language][tabs.indexOf(tab)]
   useEffect(() => { document.title = title + ' · Luma' }, [title])
   if (!settings) return null
-  const save = (patch: Partial<Settings>) => {
-    setError(false)
-    void chrome.storage.local.set(patch).catch(() => setError(true))
+  function navigate(next: typeof tab) {
+    select(next)
+    window.scrollTo(0, 0)
   }
   return <div className="settings-page">
     <aside>
@@ -52,7 +51,7 @@ function Options() {
       <nav>
         {tabs.map((key, i) => <button key={key} data-testid={'nav-' + key}
           aria-current={tab === key ? 'page' : undefined}
-          onClick={() => { select(key); window.scrollTo(0, 0) }}>
+          onClick={() => navigate(key)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={icons[i]} />
@@ -68,13 +67,7 @@ function Options() {
         <Preferences view={tab} />
       </section>}
       {tab === 'player' && <PlaybackPanel site={site} onSelect={setSite} />}
-      {tab === 'sites' && <section>
-        <p>{ru ? 'Для работы в плеере включите Luma в основных настройках и на нужной площадке.'
-          : 'Enable Luma in General and on the platform you want to use.'}</p>
-        {sites.map((site) => <label key={site}>{site === 'youtube.com' ? 'YouTube' : site}
-          <input type="checkbox" checked={settings[site]} onChange={(e) => save({ [site]: e.target.checked })} />
-        </label>)}
-      </section>}
+      {tab === 'sites' && <SitesPanel settings={settings} openPlayback={(next) => { setSite(next); navigate('player') }} />}
       {tab === 'about' && <section>
         <h2>Luma {chrome.runtime.getManifest().version}</h2>
         <p>{ru ? 'Интерактивные субтитры для kino.watch и YouTube.' : 'Interactive subtitles for kino.watch and YouTube.'}</p>
@@ -87,7 +80,6 @@ function Options() {
           ? 'Сетевые переводчики получают текст для перевода. OpenRussian, FreeDict и Chrome Translator работают локально.'
           : 'Online providers receive text for translation. OpenRussian, FreeDict and Chrome Translator work locally.'}</p>
       </section>}
-      {error && <p role="alert">{ru ? 'Не удалось сохранить настройки.' : 'Could not save your settings.'}</p>}
     </article>
   </div>
 }

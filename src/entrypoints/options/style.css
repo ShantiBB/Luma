@@ -11,7 +11,7 @@ body { width: auto; --line: var(--stroke); --violet: var(--light); --muted: var(
 aside { position: sticky; top: 28px; align-self: start; }
 aside h1 { justify-content: flex-start; margin: 0 10px 24px; }
 nav { display: grid; gap: 5px; }
-nav button, .data-panel button {
+nav button, .data-panel button, .sites-panel button {
   display: flex;
   align-items: center;
   text-align: start;
@@ -25,7 +25,7 @@ nav button, .data-panel button {
   font-weight: 500;
 }
 nav button svg { flex: none; }
-nav button:hover, .data-panel button:hover { color: var(--ink); background: var(--hover); }
+nav button:hover, .data-panel button:hover, .sites-panel button:hover { color: var(--ink); background: var(--hover); }
 nav button[aria-current] { color: var(--light); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 article > h1 { font-size: 26px; letter-spacing: -.03em; margin-bottom: 20px; }
 section {
@@ -37,7 +37,7 @@ section {
   margin-bottom: 16px;
 }
 section label { min-height: 44px; }
-section h2 { margin: 0; color: var(--ink); text-transform: none; letter-spacing: -.02em; font-size: 17px; }
+section h2, dialog h2 { margin: 0; color: var(--ink); text-transform: none; letter-spacing: -.02em; font-size: 17px; }
 section p { margin: 6px 0 16px; }
 section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
 .preferences header, .preferences main { display: block; border: none; padding: 0; }
@@ -77,7 +77,22 @@ section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
   border-bottom: 2px solid;
   transform: translateY(-2px) rotate(-45deg);
 }
-.playback-site p { margin: 12px 0 0; }
+.playback-site p, .sites-panel section p { margin: 12px 0 0; }
+.sites-panel > p { margin-bottom: 16px; }
+.sites-panel section { padding-top: 14px; }
+.sites-panel .actions { margin-top: 12px; }
+.sites-panel dialog {
+  max-width: min(390px, 85vw);
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--stroke);
+  color: var(--ink);
+  background: var(--surface);
+}
+.sites-panel dialog::backdrop { background: #10101688; }
+.sites-panel dialog p { margin: 12px 0 20px; }
+.sites-panel dialog .actions { justify-content: flex-end; }
 .data-panel { margin: 0; padding: 0; min-width: 0; border: 0; }
 .section-title, .sizes, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .section-title, .sizes { justify-content: space-between; }
@@ -88,13 +103,14 @@ section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
 .metrics div:first-child dd { color: var(--light); }
 .sizes b { margin-inline-start: 4px; color: var(--ink); font-weight: 500; }
 .data-panel small { display: block; margin: 8px 0; color: var(--dim); }
-.data-panel button { background: var(--soft); padding: 9px 14px; color: var(--ink); }
+.data-panel button, .sites-panel button { background: var(--soft); padding: 9px 14px; color: var(--ink); }
+.sites-panel button.edit-site { color: var(--light); }
 .data-panel button.primary { background: #7242d8; color: white; }
 .data-panel button.primary:hover { background: #6230cb; }
 .data-panel button:disabled { opacity: .5; }
-.data-panel .danger, .feedback[role=alert] { color: var(--danger); }
-.data-panel button.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); }
-.data-panel button.danger:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.data-panel .danger, .sites-panel button.danger, .feedback[role=alert] { color: var(--danger); }
+article button.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+article button.danger:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
 .backup-input span { overflow-wrap: anywhere; color: var(--dim); }
 .feedback {
   position: sticky; top: 12px; z-index: 1; background: var(--field); color: var(--light);
