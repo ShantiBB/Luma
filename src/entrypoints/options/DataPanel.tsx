@@ -53,7 +53,10 @@ const en: typeof ru = {
 function download(json: string) {
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const link = document.createElement('a')
-  link.download = 'luma-' + new Date().toISOString().slice(0, 10) + '.json'
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const date = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-')
+  link.download = `luma-${date}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`
   link.href = url
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)

@@ -23,6 +23,7 @@ async function inProfile(run) {
     context = await chromium.launchPersistentContext(profile, {
       channel: 'chromium',
       headless: true,
+      timezoneId: 'Asia/Tokyo',
       args: [
         `--disable-extensions-except=${dir}`,
         `--load-extension=${dir}`,
@@ -76,6 +77,8 @@ async function openData(popup) {
     popup.getByTestId('open-options').click(),
   ])
   await page.waitForURL(/\/options\.html(?:#.*)?$/)
+  // Local date has already rolled over in Tokyo. Both time components need padding.
+  await page.clock.setFixedTime(new Date('2026-12-27T18:04:59Z'))
   await page.getByTestId('nav-data').click()
   return page
 }
@@ -92,7 +95,7 @@ async function stats(page, words, phrases, queue) {
 
 async function exportData(page) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export').click()])
-  assert.match(download.suggestedFilename(), /\.json$/i)
+  assert.equal(download.suggestedFilename(), 'luma-2026-12-28_03-04.json')
   const data = await readFile(await download.path(), 'utf8')
   assert.doesNotMatch(data, /options-fixture-|Cache only|translationRevision|jobId/)
   return JSON.parse(data)
