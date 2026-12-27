@@ -1,0 +1,24 @@
+.luma-notifications {
+  position: absolute;
+  z-index: 20;
+  top: 16px;
+  right: calc(var(--luma-panel-width, 0px) + 16px);
+  max-width: min(360px, 100% - var(--luma-panel-width, 0px) - 32px);
+  pointer-events: none;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.luma-notifications > div {
+  padding: 10px 14px;
+  color: var(--ink, #f4f4f5);
+  background: color-mix(in srgb, var(--surface, #1c1c20) 90%, transparent);
+  border-inline-start: 3px solid var(--light, #b699ff);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px #0004;
+  overflow-wrap: anywhere;
+  font: 500 14px/1.45 'Luma Roboto', Arial, sans-serif;
+}
+.luma-notifications > [role='alert'] {
+  border-inline-start-color: var(--danger, #ff9a9a);
+}

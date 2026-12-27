@@ -49,7 +49,7 @@ export function WordExamples({ group, close }: { group: WordGroup; close: () => 
 
 export function SavedEntry({ entry, all, group }: { entry: SavedWord; all: boolean; group?: WordGroup }) {
   const p = usePanelText()
-  const { session, language, notify, translating } = useContext(Panel)
+  const { session, language, translating } = useContext(Panel)
   const [expanded, toggle] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const { word, status, examples, translation } = entry
@@ -57,7 +57,7 @@ export function SavedEntry({ entry, all, group }: { entry: SavedWord; all: boole
   const localExamples = examples.filter((ex) => ex.videoId === videoId)
   const next = status === 'learn' ? 'known' : 'learn'
   function update(action: Promise<void>) {
-    action.catch(() => notify('unavailable'))
+    action.catch(session.saveFailed)
   }
   return (
     <section className="panel-entry">

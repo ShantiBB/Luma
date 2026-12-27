@@ -4,6 +4,7 @@
 @import './sidebar/words.css';
 @import './player-settings.css';
 @import './appearance-settings.css';
+@import './notifications.css';
 @source "./Player.tsx";
 
 /* WXT registers these faces for the lifetime of the shadow UI. */
@@ -258,19 +259,6 @@ body {
   width: var(--luma-icon-size);
   height: var(--luma-icon-size);
   filter: drop-shadow(0 1px 2px #0009);
-}
-.luma-error {
-  position: absolute;
-  top: 10%;
-  left: 4%;
-  background: #1c1c20ee;
-  color: #f4f4f5;
-  padding: 8px 12px;
-  font:
-    14px/1.5 'Luma Roboto',
-    Arial,
-    sans-serif;
-  border-radius: 8px;
 }
 .luma-word {
   appearance: none;

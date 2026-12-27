@@ -69,7 +69,8 @@ export function useLookup(
     more = false,
     panel,
     lines,
-  }: { more?: boolean; panel?: PanelLookup; lines?: Session['lines'] } = {},
+    requestWord = requestLookup,
+  }: { more?: boolean; panel?: PanelLookup; lines?: Session['lines']; requestWord?: Session['lookup'] } = {},
 ) {
   const [last, setLast] = useState<{ id: string; result: Result }>()
   const id = text && lookupId({ kind, text, language }, settings, more)
@@ -83,7 +84,7 @@ export function useLookup(
     const request = new AbortController()
     const input: Input = { kind, text, language }
     function lookup() {
-      if (!lines) return requestLookup(input, more)
+      if (!lines) return requestWord(input, more)
       if (panel === 'scrolling') return lines.read(input, id!)
       if (panel === 'ready') return lines.loadPanel(input, id!, request.signal)
       return lines.load(input, id!)
@@ -92,7 +93,7 @@ export function useLookup(
       if (result && !request.signal.aborted) setLast({ id, result })
     })
     return () => request.abort()
-  }, [id, kind, text, language, more, panel, lines])
+  }, [id, kind, text, language, more, panel, lines, requestWord])
   return ready ?? (last && last.id === id ? last.result : undefined)
 }
 
@@ -462,7 +463,7 @@ export function WordBubble({
   const copy = useCopy()
   const providerNames = useProviderNames()
   const revision = useStore(session.store, (state) => state.wordMarksRevision)
-  const result = useLookup('word', item.word, language, settings)
+  const result = useLookup('word', item.word, language, settings, { requestWord: session.lookup })
   if (
     !item.expanded &&
     result &&
@@ -491,6 +492,7 @@ export function WordBubble({
           </div>
           <WordMarks
             key={item.word}
+            saveFailed={session.saveFailed}
             word={item.word}
             language={language}
             status={status}

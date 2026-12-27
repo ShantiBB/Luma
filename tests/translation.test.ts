@@ -114,6 +114,31 @@ it('can read the persistent line cache while scrolling without starting a transl
   library.close()
 })
 
+it('tells the player why a line used the backup, including when the backup was cached', async () => {
+  const { engine, http, library } = setup()
+  const options = { ...defaults, autoFallback: true }
+  http.mockResolvedValueOnce(new Response(null, { status: 456 }))
+  http.mockResolvedValueOnce(Response.json({ data: { translations: [{ translatedText: 'Резерв' }] } }))
+  for (const cached of [false, true]) {
+    expect(await engine.translate(line, options)).toMatchObject({
+      primaryError: 'quota', provider: 'google', text: 'Резерв', cached,
+    })
+  }
+  expect(http).toHaveBeenCalledTimes(2)
+  library.close()
+})
+
+it('keeps a paid translation available if the cache cannot grow', async () => {
+  const { engine, http, library } = setup()
+  vi.spyOn(library, 'cache').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'))
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Работает' }] }))
+  expect(await engine.translate(line, defaults)).toMatchObject({
+    provider: 'deepl', text: 'Работает', storageFull: true,
+  })
+  expect(http).toHaveBeenCalledOnce()
+  library.close()
+})
+
 it('allows local translation as primary or fallback with saved API keys', async () => {
   const { engine, http, library } = setup()
   const local = vi.fn(async () => ({ text: 'Local' }))

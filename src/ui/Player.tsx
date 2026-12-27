@@ -8,6 +8,7 @@ import { Sidebar } from './sidebar/Sidebar'
 import { Translation } from './Translation'
 import { shortcutHint } from './shortcuts'
 import { CaptionFrame } from './CaptionFrame'
+import { Notifications } from './Notifications'
 
 interface Props {
   session: Session
@@ -16,7 +17,7 @@ interface Props {
 
 export function Player({ session, setCaptions }: Props) {
   const t = useLabels()
-  const { active, error, phrases, saving, language, rows, panelCue, settings, preview } = useStore(
+  const { active, notices, phrases, saving, language, rows, panelCue, settings, preview } = useStore(
     session.store,
   )
   const visible = active.length > 0
@@ -104,11 +105,7 @@ export function Player({ session, setCaptions }: Props) {
         }}
       </CaptionFrame>
       <Sidebar session={session} />
-      {error && (
-        <div className="luma-error" role="status">
-          {t[error]}
-        </div>
-      )}
+      <Notifications items={notices} />
     </>
   )
 }

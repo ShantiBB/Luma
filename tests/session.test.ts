@@ -50,6 +50,35 @@ function setup(seek = true) {
   return { video, session, update }
 }
 
+it('distinguishes a full store from other phrase write failures even with notices turned off', async () => {
+  const { session, video } = setup()
+  session.configure({ ...defaults, infoNotifications: false })
+  await vi.advanceTimersByTimeAsync(0)
+  const cue = session.store.getState().active[0]!
+  chrome.runtime.sendMessage = vi.fn().mockResolvedValueOnce({ error: 'space' }).mockResolvedValue({ error: true })
+  await session.togglePhrase(cue)
+  expect(session.store.getState().notices).toMatchObject([{ code: 'space', critical: true }])
+  vi.advanceTimersByTime(4000)
+  await session.togglePhrase(cue)
+  expect(session.store.getState().notices).toMatchObject([{ code: 'saveFailed', critical: true }])
+  expect(video.paused).toBe(false)
+  session.dispose()
+})
+
+it('reports a subtitle load failure once for the current track while playback continues', () => {
+  const { session, update, video } = setup()
+  const failure: TrackSnapshot = { supplemental: true, trackId: 'en', language: 'eng', rows: [], loadFailed: true }
+  update({ ...failure, trackId: 'previous' })
+  expect(session.store.getState().notices).toEqual([])
+  update(failure)
+  expect(session.store.getState().notices).toMatchObject([{ code: 'subtitlesFailed', critical: true }])
+  vi.advanceTimersByTime(4000)
+  update(failure)
+  expect(session.store.getState().notices).toEqual([])
+  expect(video.paused).toBe(false)
+  session.dispose()
+})
+
 it('steps from the pinned phrase even when the playback clock has entered the next one', () => {
   const { video, session } = setup()
   const { getState, subscribe } = session.store

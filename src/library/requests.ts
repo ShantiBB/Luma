@@ -1,6 +1,7 @@
 import type { SavedPhrase } from './phrases'
 import type { Cue } from '../subtitles/timeline'
 import { isVideoId, type Site } from './sites'
+import { libraryError } from './storage-error'
 
 type Request =
   | { type: 'phrases:list'; videoId: string }
@@ -32,6 +33,6 @@ export function isLibraryRequest(value: unknown, sender?: Site): value is Reques
 
 export async function requestPhrases(request: Request): Promise<SavedPhrase[]> {
   const response = await chrome.runtime.sendMessage(request)
-  if (!Array.isArray(response?.phrases)) throw new Error('library-unavailable')
+  if (!Array.isArray(response?.phrases)) throw libraryError(response)
   return response.phrases
 }

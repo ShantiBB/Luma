@@ -49,6 +49,7 @@ export function useMarkedWords(text: string, language: string, wordMarksRevision
 }
 
 type Props = {
+  saveFailed: (error: unknown) => void
   word: string
   language: string
   status?: WordStatus
@@ -60,6 +61,7 @@ type Props = {
 }
 
 export function WordMarks({
+  saveFailed,
   word,
   language,
   status,
@@ -88,13 +90,14 @@ export function WordMarks({
       .then((exists) => {
         if (active) setSaved(exists)
       })
-      .catch(() => {
+      .catch((error) => {
         if (active) setFailed(true)
+        saveFailed(error)
       })
     return () => {
       active = false
     }
-  }, [word, language, status, example, translation, wordMarksRevision])
+  }, [word, language, status, example, translation, wordMarksRevision, saveFailed])
 
   if (!direction(language) || word.length > 256) return null
 
@@ -115,7 +118,8 @@ export function WordMarks({
         await setMark(language, word, value, { translation, example })
         setRemoval(undefined)
       }
-    } catch {
+    } catch (error) {
+      saveFailed(error)
       setFailed(true)
     } finally {
       setSaving(false)

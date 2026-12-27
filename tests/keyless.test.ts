@@ -42,7 +42,7 @@ it('keeps keyed fallback consent separate and prefers recovered Chrome to cached
     }),
   )
   const online = await engine.translate(input, optedIn, local)
-  expect(online).toEqual({ text: 'Онлайн', provider: 'mymemory', cached: false })
+  expect(online).toEqual({ text: 'Онлайн', provider: 'mymemory', cached: false, primaryError: 'chrome-unavailable' })
   expect(await engine.translate(input, optedIn, local)).toEqual({ ...online, cached: true })
   expect(await engine.translate(input, defaults, local)).toEqual({ error: 'chrome-unavailable' })
   local.mockResolvedValueOnce({ text: 'Локально' })

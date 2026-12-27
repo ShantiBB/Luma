@@ -5,9 +5,11 @@ import type { PlatformAdapter, PlayerTarget } from '../platforms/adapter'
 import type { Settings } from '../library/settings'
 import type { SavedPhrase } from '../library/phrases'
 import { requestPhrases } from '../library/requests'
+import { storageFailure } from '../library/storage-error'
 import { observeLocalChanges } from '../library/local-changes'
-import { createLineBuffer } from '../translation/lookup'
-type ErrorCode = 'unavailable' | 'playbackFailed'
+import { createLineBuffer, lookupId, requestLookup } from '../translation/lookup'
+import type { Input } from '../translation/model'
+import { createNotifications, type Notice } from './notifications'
 
 type View = {
   preview: boolean
@@ -18,7 +20,7 @@ type View = {
   rows: readonly Cue[]
   complete: boolean
   language: string
-  error: ErrorCode | null
+  notices: Notice[]
   phrases: SavedPhrase[]
   wordMarksRevision: number
   saving: boolean
@@ -48,7 +50,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     rows: [],
     complete: false,
     language: '',
-    error: null,
+    notices: [],
     phrases: [],
     wordMarksRevision: 0,
     saving: true,
@@ -60,7 +62,19 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   let hovered: Cue | null = null
   let frame = 0
   let ended = false
-  let notice: ReturnType<typeof setTimeout>
+  const notifications = createNotifications(settings, (notices) => store.setState({ notices }))
+  let subtitleError = false
+
+  async function lookup(input: Input, more = false) {
+    const key = lookupId(input, settings, more)
+    const result = await requestLookup(input, more)
+    if (!ended && key === lookupId(input, settings, more)) notifications.translation(input.kind, result)
+    return result
+  }
+
+  function saveFailed(error: unknown) {
+    notifications.show(storageFailure(error) === 'space' ? 'space' : 'saveFailed')
+  }
 
   async function loadPhrases(cue?: Cue) {
     if (ended || (cue && store.getState().saving)) return
@@ -73,8 +87,9 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
           : { type: 'phrases:list', videoId },
       )
       if (!ended) store.setState({ phrases })
-    } catch {
-      showError('unavailable')
+    } catch (error) {
+      if (cue) saveFailed(error)
+      else notifications.show('unavailable')
     } finally {
       if (!ended) store.setState({ saving: false })
     }
@@ -87,13 +102,6 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     }
   })
 
-  function showError(text: ErrorCode) {
-    if (ended) return
-    clearTimeout(notice)
-    store.setState({ error: text })
-    notice = setTimeout(() => store.setState({ error: null }), 4000)
-  }
-
   function controller() {
     const instance = createPlayback(
       video,
@@ -102,7 +110,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
         pinned = cue
         renderTime()
       },
-      () => showError('playbackFailed'),
+      () => notifications.show('playbackFailed'),
     )
     instance.configure(settings)
     return instance
@@ -155,6 +163,8 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     const changed = id !== trackId || store.getState().language !== (snapshot?.language ?? '')
     if (snapshot?.supplemental) {
       if (changed) return
+      if (snapshot.loadFailed && !subtitleError) notifications.show('subtitlesFailed')
+      if (snapshot.loadFailed || snapshot.complete) subtitleError = !!snapshot.loadFailed
       if (snapshot.complete) store.setState({ complete: true })
       if (extra.merge(snapshot.rows)) {
         store.setState({ rows: transcript(timeline.cues, extra.cues) })
@@ -170,6 +180,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
       playback.dispose()
       playback = controller()
       trackId = id
+      subtitleError = false
     }
     if (snapshot) {
       timeline.merge(snapshot.rows, (previous, next) => {
@@ -195,7 +206,10 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     target,
     layoutRoot: target.layoutRoot ?? target.player,
     positionMs,
-    lines: createLineBuffer(),
+    lines: createLineBuffer(lookup),
+    lookup,
+    notify: notifications.show,
+    saveFailed,
     togglePhrase: (cue: Cue) => loadPhrases(cue),
     seekable: adapter.capabilities.seek,
     hasSidebar: adapter.capabilities.sidebar,
@@ -216,6 +230,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
       if (adapter.capabilities.seek) playback.replay(cue, source)
     },
     configure(next: Settings) {
+      notifications.configure(next)
       settings = next
       store.setState({ settings: next })
       playback.configure(next)
@@ -225,7 +240,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
       unsubscribe()
       listeners.abort()
       cancelAnimationFrame(frame)
-      clearTimeout(notice)
+      notifications.dispose()
       playback.dispose()
       unsubscribeLibrary()
     },

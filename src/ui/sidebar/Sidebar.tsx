@@ -1,7 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { type SavedWord, readSavedWords } from '../../library/marks'
-import { useLabels } from '../../locales'
 import type { Session } from '../../session/session'
 import { lemma } from '../../vocabulary/words'
 import { WordBubble } from '../Translation'
@@ -10,7 +9,7 @@ import { usePanelText } from './labels'
 import { changeSettings, limits, sizePanel } from './layout'
 import { PlayerSettings } from '../PlayerSettings'
 import { shortcutHint } from '../shortcuts'
-import { Panel, Visibility, interval, observeVisible, type PanelNotice, type PanelSelection } from './Line'
+import { Panel, Visibility, interval, observeVisible, type PanelSelection } from './Line'
 import { Saved, Transcript } from './Lists'
 import { Words } from './Words'
 
@@ -196,11 +195,10 @@ const ScrollArea = memo(function ScrollArea({
 
 function OpenPanel({ session, language }: { session: Session; language: string }) {
   const p = usePanelText()
-  const labels = useLabels()
+  const { notify } = session
   const transcript = useRef<number | null>(null)
   const [tab, setTab] = useState<Tab>('subtitles')
   const [settings, setSettings] = useState(false)
-  const [notice, setNotice] = useState<PanelNotice>()
   const [wordsByLanguage, setWords] = useState(() => new Map<string, Map<string, SavedWord>>())
   const savedWords = wordsByLanguage.get(language) ?? noWords
   const [translating, setTranslating] = useState(false)
@@ -215,12 +213,6 @@ function OpenPanel({ session, language }: { session: Session; language: string }
   const savedLines = useMemo(() => new Set(phrases.map(interval)), [phrases])
   const [item, select] = useState<PanelSelection>()
   const hover = useRef<number | undefined>(undefined)
-  const timeout = useRef<number | undefined>(undefined)
-  const notify = useCallback((message: PanelNotice) => {
-    setNotice(message)
-    clearTimeout(timeout.current)
-    timeout.current = window.setTimeout(() => setNotice(undefined), 2000)
-  }, [])
   const close = useCallback(() => {
     clearTimeout(hover.current)
     select(undefined)
@@ -251,7 +243,6 @@ function OpenPanel({ session, language }: { session: Session; language: string }
   useEffect(
     () => () => {
       clearTimeout(hover.current)
-      clearTimeout(timeout.current)
     },
     [],
   )
@@ -282,8 +273,8 @@ function OpenPanel({ session, language }: { session: Session; language: string }
     [close, notify],
   )
   const context = useMemo(
-    () => ({ session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, notify, translating }),
-    [session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, notify, translating],
+    () => ({ session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, translating }),
+    [session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, translating],
   )
   return (
     <Panel.Provider value={context}>
@@ -333,11 +324,6 @@ function OpenPanel({ session, language }: { session: Session; language: string }
         </header>
         {settings && <QuickSettings />}
         <ScrollArea key={tab} tab={tab} close={close} transcript={transcript} />
-        {notice && (
-          <span className="panel-notice" role="status">
-            {notice === 'unavailable' ? labels.unavailable : p[notice]}
-          </span>
-        )}
         {item && (
           <WordBubble
             session={session}

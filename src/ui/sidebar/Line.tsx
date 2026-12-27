@@ -20,7 +20,6 @@ export type PanelSelection = Selection & {
   line?: string
   frequency?: { count: number; rank?: number | null }
 }
-export type PanelNotice = 'copied' | 'failed' | 'unavailable'
 export interface PanelContext {
   session: Session
   language: string
@@ -30,7 +29,6 @@ export interface PanelContext {
   savedLines: Set<string>
   inspect: (item?: PanelSelection) => void
   copy: (text: string) => void
-  notify: (message: PanelNotice) => void
 }
 export const Panel = createContext<PanelContext>(null!)
 
@@ -112,7 +110,7 @@ function LineTranslation({ cue, exampleFor }: { cue: Cue; exampleFor?: string })
         videoId: session.target.videoId,
         cue,
         translation: text,
-      }).catch(() => {})
+      }).catch(session.saveFailed)
     }
   }, [text, exampleFor, language, cue, session])
   return (
@@ -211,7 +209,7 @@ export const Line = memo(function Line({
                 void requestPhrases({
                   type: 'phrases:retry', videoId: session.target.videoId,
                   startMs: cue.startMs, endMs: cue.endMs,
-                }).catch(() => panel.notify('unavailable'))
+                }).catch(session.saveFailed)
               }}
             >
               {p.retry}

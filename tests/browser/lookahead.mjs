@@ -170,7 +170,8 @@ try {
   await scroll.waitFor({ state: 'detached' })
   console.log('PASS  cached panel rows appear while scrolling and new requests wait for scrolling to stop')
 
-  await worker.evaluate(() => {
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({ infoNotifications: false, uiLanguage: 'en' })
     self.requests = []
     chrome.runtime.onMessage.addListener((message) => {
       if (message.type === 'luma:translate') self.requests.push(message.input.text)
@@ -182,9 +183,12 @@ try {
   await seek(8)
   await dual(true)
   await translation.locator('.luma-failure').waitFor()
+  const offline = host.locator('[data-notice="offline"][role="alert"]')
+  await offline.filter({ hasText: 'No connection' }).waitFor()
   const requested = await worker.evaluate(() => self.requests)
   assert.deepEqual(requested, [cues[8].text])
   await worker.evaluate(() => chrome.storage.local.set({ uiLanguage: 'ru' }))
+  await offline.filter({ hasText: 'Нет связи' }).waitFor()
   await host.locator('[data-replay][aria-label="Повторить фразу"]').waitFor({ state: 'attached' })
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),

@@ -44,7 +44,10 @@ export type Failure =
   | 'storage'
   | 'disabled'
 export type Entry = { meanings: string[]; source: string }
-export type Result = { text: string; provider: Source; cached: boolean; entry?: Entry } | { error: Failure }
+export type Result = (
+  | { text: string; provider: Source; cached: boolean; entry?: Entry }
+  | { error: Failure }
+) & { primaryError?: Failure; storageFull?: boolean }
 export type Direction = { source: 'en' | 'ru'; target: 'en' | 'ru' }
 export type LocalFailure = {
   error: 'chrome-unavailable' | 'activation' | 'preparing' | 'no-page' | 'temporary'

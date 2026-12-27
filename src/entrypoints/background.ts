@@ -3,6 +3,7 @@ import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
 import { dataHandler } from '../library/management'
 import { isLibraryRequest } from '../library/requests'
+import { storageFailure } from '../library/storage-error'
 import { defaults, fallbackFor, type Settings } from '../library/settings'
 import { siteForUrl, sites, videoSite, type Site } from '../library/sites'
 import { createVault } from '../translation/vault'
@@ -301,11 +302,11 @@ export default defineBackground(() => {
         await notifyWords()
         runWords()
         reply({ ok: true })
-      }).catch(() => reply({ error: true }))
+      }).catch((error) => reply({ error: storageFailure(error) }))
       return true
     }
     if (message.type.startsWith('marks:')) {
-      manageMarks(message, site).then(reply, () => reply({ error: true }))
+      manageMarks(message, site).then(reply, (error) => reply({ error: storageFailure(error) }))
       return true
     }
     if (sender.tab.id === undefined || !sender.documentId) return
@@ -354,7 +355,7 @@ export default defineBackground(() => {
         await chrome.storage.local.set({ phrasesRevision: crypto.randomUUID() })
         reply({ phrases: await library.list(videoId) })
         runPhrases()
-      }).catch(() => reply({ error: true }))
+      }).catch((error) => reply({ error: storageFailure(error) }))
       return true
     }
     const result =
@@ -368,7 +369,7 @@ export default defineBackground(() => {
           void rememberPlayer().then(runPhrases, runPhrases)
         }
       },
-      () => reply({ error: true }),
+      (error) => reply({ error: storageFailure(error) }),
     )
     return true
   })

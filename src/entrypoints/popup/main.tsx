@@ -157,6 +157,11 @@ function Popup() {
             <option value="system">{ru ? 'Системная' : 'System'}</option>
           </select>
         </label>
+        <label>
+          {ru ? 'Информационные уведомления' : 'Informational notices'}
+          <input type="checkbox" data-testid="info-notifications" checked={settings.infoNotifications}
+            onChange={(e) => save({ infoNotifications: e.target.checked })} />
+        </label>
         <h2>{tr.title}</h2>
         <TranslatorSelect
           value={translator}

@@ -1,4 +1,5 @@
 import type { createLibrary } from '../library/phrases'
+import { storageFailure } from '../library/storage-error'
 import { fallbackFor, translationSettings, type Settings } from '../library/settings'
 import {
   direction,
@@ -155,12 +156,16 @@ export function createTranslator(
         }
         return result
       }
-      if ('entry' in result) {
-        await library.cache(id, JSON.stringify(result.entry))
-        return { text: result.entry.meanings[0]!, entry: result.entry, provider, cached: false }
+      const translated = 'entry' in result
+        ? { text: result.entry.meanings[0]!, entry: result.entry, provider, cached: false }
+        : { text: result.text, provider, cached: false }
+      try {
+        await library.cache(id, 'entry' in result ? JSON.stringify(result.entry) : result.text)
+      } catch (error) {
+        if (storageFailure(error) !== 'space') throw error
+        return { ...translated, storageFull: true }
       }
-      await library.cache(id, result.text)
-      return { text: result.text, provider, cached: false }
+      return translated
     }
     const pending = run(text).finally(() => {
       if (flights.get(id) === pending) flights.delete(id)
@@ -177,10 +182,12 @@ export function createTranslator(
       const text = await library.cached(cacheId(input, provider, input.text.trim()))
       if (text) return { text, provider, cached: true }
       if (!options.autoFallback) return
-      if (!offline() && ((await cooldown(provider))?.until ?? 0) <= Date.now()) return
+      const pause = await cooldown(provider)
+      const disconnected = offline()
+      if (!disconnected && (pause?.until ?? 0) <= Date.now()) return
       const backup = fallbackFor(options)
       const cached = await library.cached(cacheId(input, backup, input.text.trim()))
-      if (cached) return { text: cached, provider: backup, cached: true }
+      if (cached) return { text: cached, provider: backup, cached: true, primaryError: disconnected ? 'offline' : pause?.error }
     },
     online() {
       unreachableUntil = 0
@@ -245,6 +252,10 @@ export function createTranslator(
             const translated = await lookup(input, primary, signal, local)
             if (signal.aborted) return { error: 'disabled' }
             if ('text' in translated && wordKey(translated.text) !== wordKey(input.text)) return translated
+            if ('error' in translated && ['denied', 'missing-key'].includes(translated.error)) {
+              const backup = await lookup(input, 'chrome', signal, local)
+              return { ...backup, primaryError: translated.error }
+            }
           }
           return await lookup(input, 'chrome', signal, local)
         }
@@ -254,9 +265,10 @@ export function createTranslator(
           return primary
         const secondary = await lookup(input, fallbackFor(options), signal, local)
         if ('error' in secondary && secondary.error === 'missing-key') return primary
-        return secondary
-      } catch {
-        return { error: 'storage' }
+        if ('error' in secondary && !['denied', 'missing-key'].includes(primary.error)) return secondary
+        return { ...secondary, primaryError: primary.error }
+      } catch (error) {
+        return storageFailure(error) === 'space' ? { error: 'storage', storageFull: true } : { error: 'storage' }
       }
     },
   }

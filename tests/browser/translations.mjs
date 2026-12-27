@@ -89,7 +89,8 @@ try {
         const provider = isDeepL ? 'deepl' : 'google'
         self.calls.push({ provider, text, authorized })
         if (!authorized) return Response.json({}, { status: 403 })
-        if (provider === self.exhausted) return Response.json({}, { status: isDeepL ? 456 : 429 })
+        if (provider === self.exhausted)
+          return Response.json({}, { status: isDeepL ? 456 : 429, headers: { 'Retry-After': '1' } })
         const translated = provider + '-fixture-' + text
         return Response.json(
           isDeepL
@@ -275,6 +276,11 @@ try {
   await seek(4.5, 'Second')
   await toggleTranslation()
   await line.filter({ hasText: 'google-fixture-' }).waitFor()
+  const quota = ui.locator('[data-notice="quotaBackup"][role="status"]')
+  await quota.filter({ hasText: 'Google Translate' }).waitFor()
+  const rect = await quota.boundingBox()
+  const frame = await ui.boundingBox()
+  assert.ok(rect.y - frame.y < 24 && frame.x + frame.width - rect.x - rect.width < 24)
   await toggleTranslation()
   await line.waitFor({ state: 'hidden' })
   const requests = await calls()
@@ -285,7 +291,19 @@ try {
   assert.ok(requests.slice(before).every((c) => c.authorized))
   console.log('PASS  DeepL 456 falls back to Google after clearing the cache')
 
+  await quota.waitFor({ state: 'detached' })
+  await worker.evaluate(() => { self.exhausted = null })
   await seek(1.7, 'First')
+  await toggleTranslation()
+  await line.filter({ hasText: 'deepl-fixture-First' }).waitFor()
+  const restored = ui.locator('[data-notice="restored"]')
+  await restored.filter({ hasText: 'DeepL' }).waitFor()
+  await toggleTranslation()
+  await line.waitFor({ state: 'hidden' })
+  await worker.evaluate(() => chrome.storage.local.set({ infoNotifications: false }))
+  await restored.waitFor({ state: 'detached' })
+  console.log('PASS  the top-right quota notice expires and the primary recovers on a live response')
+
   await field('translator').selectOption('google')
   await field('fallback-translator').selectOption('yandex')
   await worker.evaluate(() => {
@@ -294,6 +312,7 @@ try {
   const beforeFallback = (await calls()).length
   await toggleTranslation()
   await line.filter({ hasText: 'yandex-fixture-First' }).waitFor()
+  assert.equal(await ui.locator('[data-notice="backup"]').count(), 0)
   assert.deepEqual((await calls()).slice(beforeFallback), [
     { provider: 'google', authorized: true, text: 'First\nline.' },
     yandexRequest('First\nline.'),

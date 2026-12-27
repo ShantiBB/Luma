@@ -1,6 +1,7 @@
 import type { Cue } from '../subtitles/timeline'
 import { direction, type Direction } from '../translation/model'
 import { isVideoId, type Site } from './sites'
+import { libraryError } from './storage-error'
 
 export type WordStatus = 'learn' | 'known'
 export type WordExample = { videoId: string; cue: Cue; translation?: string }
@@ -117,7 +118,7 @@ export async function readSavedWords(
 
 export async function retryWordTranslations(language?: string, word?: string) {
   const response = await chrome.runtime.sendMessage({ type: 'marks:retry', language, word })
-  if (response?.ok !== true) throw new Error('library-unavailable')
+  if (response?.ok !== true) throw libraryError(response)
 }
 
 export async function setMark(
@@ -133,7 +134,7 @@ export async function setMark(
     status,
     ...details,
   })
-  if (response?.ok !== true) throw new Error('library-unavailable')
+  if (response?.ok !== true) throw libraryError(response)
 }
 
 export async function updateExample(
@@ -151,7 +152,7 @@ export async function updateExample(
     example,
     translation,
   })
-  if (typeof response?.saved !== 'boolean') throw new Error('library-unavailable')
+  if (typeof response?.saved !== 'boolean') throw libraryError(response)
   return response.saved
 }
 
