@@ -1,3 +1,28 @@
+.luma-word {
+  appearance: none;
+  border: none;
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  line-height: 1.25;
+  letter-spacing: inherit;
+  color: #fff;
+  text-shadow: inherit;
+  background: none;
+  cursor: pointer;
+  border-radius: 0.0625em;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.luma-word:hover,
+.luma-word:focus-visible,
+.luma-word[aria-pressed='true'] {
+  background: rgb(255 255 255 / 16%);
+}
+.luma-word[aria-pressed='true'] {
+  box-shadow: inset 0 -2px #a78bfa;
+}
 [data-status='learn'] {
   --luma-mark: #ffaf63;
 }
@@ -6,6 +31,53 @@
 }
 .luma-word[data-status] {
   color: var(--luma-mark);
+}
+[data-translation] {
+  color: #e0e0e4;
+  font-weight: 600;
+  font-size: 0.75em;
+  margin-top: 0.12em;
+}
+.luma-loading {
+  opacity: 0.7;
+}
+.luma-bubble {
+  position: absolute;
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  color: #f4f4f5;
+  background: #1c1c20;
+  border: 1px solid #44444c;
+  box-shadow: 0 12px 32px #0005;
+  border-radius: 13px;
+  pointer-events: auto;
+  font:
+    450 14px/1.5 'Luma Roboto',
+    'Segoe UI',
+    Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+  width: 294px;
+  padding: 16px;
+  text-align: left;
+}
+.luma-bubble[data-tooltip] {
+  pointer-events: none;
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+.luma-bubble strong {
+  display: block;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  padding-right: 25px;
+}
+.luma-meaning {
+  font-size: 16px;
+  margin: 6px 0 11px;
 }
 .luma-marks {
   display: flex;
@@ -42,4 +114,58 @@
 }
 .luma-marks button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--luma-mark) 12%, transparent);
+}
+.luma-context {
+  padding: 10px 0 2px;
+  border-top: 1px solid #37373d;
+  font-size: 13px;
+}
+.luma-bubble small {
+  color: #c3c2cd;
+  font-size: 12px;
+}
+.luma-close {
+  position: absolute;
+  top: 10px;
+  right: 9px;
+  color: #ceced8;
+  font-size: 20px;
+  line-height: 24px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.luma-close:hover {
+  background: #32323a;
+}
+.luma-links {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 6px 0 3px;
+}
+.luma-links a {
+  flex: auto;
+  background: #453466;
+  color: #f6f1ff;
+  border-radius: 6px;
+  text-align: center;
+  font:
+    550 12px/1.35 'Luma Roboto',
+    'Segoe UI',
+    sans-serif;
+  padding: 7px;
+  text-decoration: none;
+}
+.luma-links a:hover {
+  background: #7950dc;
+}
+.luma-failure {
+  font:
+    450 14px/1.45 'Luma Roboto',
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: normal;
 }

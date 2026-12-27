@@ -1,0 +1,307 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useStore } from 'zustand'
+import { language as locale, translationLabels } from '../locales'
+import { direction, type Input, type Result } from '../translation/model'
+import type { Settings } from '../library/settings'
+import type { Session } from '../session/session'
+import { useMarkedWords, WordMarks } from './WordMarks'
+
+const copy =
+  locale === 'ru'
+    ? {
+        close: 'Закрыть',
+        manual: 'Открыть перевод',
+        hide: 'Скрыть',
+        loading: 'Перевод…',
+        'missing-key': 'Нет ключа API. Открыть перевод на сайте',
+        locked: 'Переводчики заблокированы. Разблокируйте в Luma.',
+        denied: 'Сервис отклонил запрос. Проверьте ключ и доступ к API.',
+        quota: 'Лимит перевода исчерпан.',
+        rate: 'Слишком много запросов. Повторите позже.',
+        offline: 'Нет связи с переводчиком.',
+        temporary: 'Переводчик временно недоступен.',
+        disabled: 'Перевод приостановлен.',
+        storage: 'Не удалось загрузить перевод.',
+        unsupported: 'Поддерживаются английский и русский.',
+      }
+    : {
+        close: 'Close',
+        manual: 'Open translation',
+        hide: 'Hide',
+        loading: 'Translating…',
+        'missing-key': 'No API key. Open translation on the web',
+        locked: 'Unlock translators in Luma.',
+        denied: 'Request denied. Check your API key and API access.',
+        quota: 'Translation limit reached.',
+        rate: 'Too many requests. Try again later.',
+        offline: 'Could not connect to translator.',
+        temporary: 'Translation temporarily unavailable.',
+        disabled: 'Translation paused.',
+        storage: 'Could not load translation.',
+        unsupported: 'Only English and Russian are supported.',
+      }
+
+function useLookup(kind: Input['kind'], text: string | undefined, language: string, settings: Settings) {
+  const [last, setLast] = useState<{ id: string; result: Result }>()
+  const id = JSON.stringify([
+    kind,
+    text,
+    language,
+    settings.translator,
+    settings.autoFallback,
+    settings.translationRevision,
+  ])
+  useEffect(() => {
+    if (!text) {
+      setLast(undefined)
+      return
+    }
+    let current = true
+    const input: Input = { kind, text, language }
+    chrome.runtime
+      .sendMessage({ type: 'luma:translate', input })
+      .then((result: Result) => {
+        if (current) setLast({ id, result: result ?? { error: 'storage' } })
+      })
+      .catch(() => {
+        if (current) setLast({ id, result: { error: 'storage' } })
+      })
+    return () => {
+      current = false
+    }
+  }, [id, kind, text, language])
+  return last?.id === id ? last.result : undefined
+}
+
+function WebLinks({ text, language }: { text: string; language: string }) {
+  const pair = direction(language)
+  if (!pair) return null
+  const { source, target } = pair
+  const google = new URLSearchParams({ sl: source, tl: target, text, op: 'translate' })
+  const deep = encodeURIComponent(text.replaceAll('\\', '\\\\').replaceAll('/', '\\/'))
+  return (
+    <div className="luma-links" aria-label={copy.manual}>
+      <a
+        target="_blank"
+        rel="noopener noreferrer"
+        href={`https://www.deepl.com/translator#${source}/${target}/${deep}`}
+      >
+        DeepL ↗
+      </a>
+      <a target="_blank" rel="noopener noreferrer" href={`https://translate.google.com/?${google}`}>
+        Google Translate ↗
+      </a>
+    </div>
+  )
+}
+
+function Reply({ result, text, language }: { result?: Result; text: string; language: string }) {
+  if (!result) return <small className="luma-loading">{copy.loading}</small>
+  if ('text' in result) return <span>{result.text}</span>
+  return (
+    <div className="luma-failure">
+      <small>{copy[result.error]}</small>
+      <WebLinks text={text} language={language} />
+    </div>
+  )
+}
+
+type Selection = { word: string; anchor: HTMLElement; expanded: boolean }
+
+function Bubble({ item, children, close }: { item: Selection; children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { anchor, expanded } = item
+  const host = (anchor.getRootNode() as ShadowRoot).host as HTMLElement
+  const parent = anchor.closest('.luma-row')!.parentElement!
+  useLayoutEffect(() => {
+    const el = ref.current!
+    function place() {
+      const frame = host.getBoundingClientRect(),
+        r = anchor.getBoundingClientRect()
+      const desiredLeft = r.left - frame.left + (r.width - el.offsetWidth) / 2
+      const left = Math.max(6, Math.min(frame.width - el.offsetWidth - 6, desiredLeft))
+      const top = r.top - frame.top - el.offsetHeight - 10
+      el.style.left = left + 'px'
+      el.style.top =
+        Math.max(
+          4,
+          top > 0 ? top : Math.min(frame.height - el.offsetHeight - 4, r.bottom - frame.top + 12),
+        ) + 'px'
+    }
+    const observer = new ResizeObserver(place)
+    observer.observe(el)
+    observer.observe(host)
+    observer.observe(anchor.closest('.luma-row')!)
+    place()
+    return () => observer.disconnect()
+  }, [anchor, host])
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (!e.composedPath().includes(ref.current!) && !e.composedPath().includes(anchor)) close()
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [anchor, close])
+  return createPortal(
+    <div
+      ref={ref}
+      className="luma-bubble"
+      role={expanded ? 'dialog' : 'tooltip'}
+      data-tooltip={!expanded ? '' : undefined}
+      data-dictionary={expanded ? '' : undefined}
+    >
+      {expanded && (
+        <button className="luma-close" onClick={close} aria-label={copy.close}>
+          ×
+        </button>
+      )}
+      {children}
+    </div>,
+    parent,
+  )
+}
+
+export function Translation({
+  session,
+  text,
+  language,
+}: {
+  session: Session
+  text: string
+  language: string
+}) {
+  const settings = useStore(session.store, (state) => state.settings)
+  const { tokens, statusFor } = useMarkedWords(text, language)
+  const [item, select] = useState<Selection>()
+  const [show, setShow] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const visible = show || settings.dualSubtitles
+  const translationLabel = show ? copy.hide : translationLabels.title
+  const line = useLookup('line', visible ? text : undefined, language, settings)
+  const result = useLookup('word', item?.word, language, settings)
+  const close = () => {
+    clearTimeout(timer.current)
+    select(undefined)
+  }
+  useLayoutEffect(() => {
+    if (!item?.expanded) return
+    session.dictionary(true)
+    return () => session.dictionary(false)
+  }, [session, item?.expanded])
+  useEffect(() => {
+    clearTimeout(timer.current)
+    if (!settings.quickTranslate) select((current) => (current?.expanded ? current : undefined))
+    return () => clearTimeout(timer.current)
+  }, [settings.quickTranslate, settings.hoverDelayMs])
+
+  function highlight(word: string, anchor: HTMLElement) {
+    if (item?.expanded || !settings.quickTranslate) return
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(
+      () => select({ word, anchor, expanded: false }),
+      settings.hoverDelayMs,
+    )
+  }
+
+  return (
+    <div className="luma-lines">
+      <div data-current="">
+        <span>
+          {tokens.map((token, i) =>
+            i % 2 === 0 ? (
+              token
+            ) : (
+              <button
+                key={i}
+                data-word=""
+                data-status={statusFor(token)}
+                className="luma-word"
+                aria-pressed={(item?.expanded && item.anchor.dataset.index === String(i)) || false}
+                data-index={i}
+                onPointerEnter={(e) => {
+                  if (e.isTrusted) highlight(token, e.currentTarget)
+                }}
+                onPointerLeave={() => {
+                  clearTimeout(timer.current)
+                  select((current) => (current?.expanded ? current : undefined))
+                }}
+                onClick={(e) => {
+                  if (!e.isTrusted) return
+                  clearTimeout(timer.current)
+                  if (item?.expanded && item.anchor === e.currentTarget) close()
+                  else select({ word: token, anchor: e.currentTarget, expanded: true })
+                }}
+              >
+                {token}
+              </button>
+            ),
+          )}
+        </span>
+      </div>
+      {!settings.dualSubtitles && (
+        <button
+          data-translate=""
+          aria-label={translationLabel}
+          title={translationLabel}
+          aria-expanded={visible}
+          onClick={(e) => {
+            if (e.isTrusted) setShow(!show)
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M2 5h12M7 2v3M4 9l8 7M12 5Q10 13 3 17M12 22l5-12 5 12M14 18h6" />
+          </svg>
+        </button>
+      )}
+      {visible && (
+        <div data-translation="" aria-live="polite">
+          <Reply result={line} text={text} language={language} />
+        </div>
+      )}
+      {item && (item.expanded || !result || 'text' in result) && (
+        <Bubble item={item} close={close}>
+          {item.expanded ? (
+            <>
+              <strong>{item.word}</strong>
+              <div className="luma-meaning">
+                <Reply result={result} text={item.word} language={language} />
+              </div>
+              <WordMarks
+                key={item.word}
+                word={item.word}
+                language={language}
+                status={statusFor(item.word)}
+              />
+              <div className="luma-context">{text}</div>
+              {result && 'text' in result && (
+                <small>{result.provider === 'deepl' ? 'DeepL' : 'Google Translate'}</small>
+              )}
+            </>
+          ) : result && 'text' in result ? (
+            result.text
+          ) : (
+            <span className="luma-loading">{copy.loading}</span>
+          )}
+        </Bubble>
+      )}
+    </div>
+  )
+}
