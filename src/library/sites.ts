@@ -1,6 +1,10 @@
 export const sites = ['kino.watch', 'youtube.com'] as const
 export type Site = (typeof sites)[number]
 
+export function bySite<T>(value: (site: Site) => T): Record<Site, T> {
+  return Object.fromEntries(sites.map((site) => [site, value(site)])) as Record<Site, T>
+}
+
 // A YouTube document may navigate to /watch without reloading. Trust only
 // the desktop origin, then check the video namespace separately for writes.
 export function siteForUrl(url: string): Site | undefined {

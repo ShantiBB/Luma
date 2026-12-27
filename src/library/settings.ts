@@ -1,5 +1,6 @@
 import { translators, needsKey, type TranslationProvider, type WordSource } from '../translation/model'
 import { contextInvalidated, observeLocalChanges } from './local-changes'
+import { bySite, sites, type Site } from './sites'
 
 export const defaultShortcuts = {
   previousHotkey: 'A',
@@ -42,13 +43,7 @@ export const appearanceDefaults = {
   subtitleOpacity: 50,
 }
 
-export const defaults = {
-  enabled: true,
-  uiTheme: 'dark' as 'dark' | 'light' | 'system',
-  infoNotifications: true,
-  uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
-  'kino.watch': true,
-  'youtube.com': true,
+export const playerDefaults = {
   panelOpen: false,
   panelWidth: 360,
   showPhraseButtons: true,
@@ -57,18 +52,79 @@ export const defaults = {
   pause: 'end' as 'now' | 'off' | 'end',
   pauseAfterReplay: true,
   resumeMs: 300,
+  dualSubtitles: false,
+  quickTranslate: true,
+  hoverDelayMs: 300,
+}
+
+export const defaults = {
+  enabled: true,
+  uiTheme: 'dark' as 'dark' | 'light' | 'system',
+  infoNotifications: true,
+  uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
+  'kino.watch': true,
+  'youtube.com': true,
+  ...playerDefaults,
   translator: 'deepl' as TranslationProvider,
   wordTranslator: 'inherit' as WordSource,
   microsoftRegion: '',
   autoFallback: false,
   myMemoryFallback: false,
   fallbackTranslator: 'google' as TranslationProvider,
-  dualSubtitles: false,
-  quickTranslate: true,
-  hoverDelayMs: 300,
   translationRevision: '',
 }
 export type Settings = typeof defaults
+export type PlayerSettings = typeof playerDefaults
+export type SettingsSnapshot = Settings & { profiles?: Record<Site, PlayerSettings> }
+export type SettingsPatch = Partial<Settings> & { profiles?: Record<Site, Partial<PlayerSettings>> }
+export const playerKeys = Object.keys(playerDefaults) as (keyof PlayerSettings)[]
+
+function playerKey(site: Site, key: keyof PlayerSettings) {
+  return `player.${site}.${key}`
+}
+
+function storageKeys(platforms: readonly Site[]) {
+  return [...Object.keys(defaults), ...platforms.flatMap((site) => playerKeys.map((key) => playerKey(site, key)))]
+}
+
+// Old installations have one flat set of player preferences. Keep it as a
+// read-only fallback for each site until the user edits or resets that field.
+function profileFor(values: Record<string, unknown>, site: Site): PlayerSettings {
+  return Object.fromEntries(playerKeys.map((key) => [
+    key, values[playerKey(site, key)] ?? values[key] ?? playerDefaults[key],
+  ])) as PlayerSettings
+}
+
+function baseSettings(values: Record<string, unknown>): Settings {
+  const keys = Object.keys(defaults) as (keyof Settings)[]
+  return Object.fromEntries(keys.map((key) => [key, values[key] ?? defaults[key]])) as Settings
+}
+
+export async function readSettingsSnapshot(): Promise<SettingsSnapshot> {
+  const values = await chrome.storage.local.get(storageKeys(sites))
+  return { ...baseSettings(values), profiles: bySite((site) => profileFor(values, site)) }
+}
+
+// One key per field keeps independent edits from different tabs atomic.
+function playerPatch(site: Site, patch: Partial<PlayerSettings>) {
+  return Object.fromEntries(playerKeys.filter((key) => patch[key] !== undefined)
+    .map((key) => [playerKey(site, key), patch[key]]))
+}
+
+export function savePlayerSettings(site: Site, patch: Partial<PlayerSettings>) {
+  return chrome.storage.local.set(playerPatch(site, patch))
+}
+
+export function resetPlayerSettings(site: Site) {
+  return savePlayerSettings(site, playerDefaults)
+}
+
+export function restoreSettings({ profiles, ...flat }: SettingsPatch) {
+  // Version 1 backups and a full settings reset supply one set for both sites.
+  const patch = { ...flat }
+  for (const site of sites) Object.assign(patch, playerPatch(site, profiles?.[site] ?? flat))
+  return chrome.storage.local.set(patch)
+}
 
 export function fallbackFor({
   translator,
@@ -91,22 +147,25 @@ export function translationSettings(settings: Settings, configured: boolean): Se
   }
 }
 
-export function observeSettings(onChange: (settings: Settings) => void) {
+export function observeSettings(onChange: (settings: Settings) => void, site?: Site) {
+  const keys = storageKeys(site ? [site] : [])
   let version = 0
   const read = async () => {
     if (!chrome.runtime?.id) return
     const request = ++version
     let values: Settings
     try {
-      values = (await chrome.storage.local.get(defaults)) as Settings
+      const stored = await chrome.storage.local.get(keys)
+      values = baseSettings(stored)
+      if (site) Object.assign(values, profileFor(stored, site))
     } catch (error) {
       if (contextInvalidated(error)) return
       throw error
     }
     if (version === request && chrome.runtime?.id) onChange(values)
   }
-  const unsubscribe = observeLocalChanges((keys) => {
-    if (Object.keys(keys).some((k) => Object.hasOwn(defaults, k))) void read()
+  const unsubscribe = observeLocalChanges((changes) => {
+    if (Object.keys(changes).some((key) => keys.includes(key))) void read()
   })
   void read()
   return () => {
