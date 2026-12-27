@@ -7,6 +7,9 @@ import { requestPhrases } from '../library/requests'
 import { withLiveContext } from '../library/local-changes'
 import { mountPlayer } from '../ui/mount'
 import { mountControls } from '../ui/controls'
+import { createChromeTranslator } from '../translation/chrome'
+import { direction } from '../translation/model'
+
 export default defineContentScript({
   matches: ['https://kino.watch/*'],
   main(ctx) {
@@ -16,11 +19,41 @@ export default defineContentScript({
     let settings: Settings
     let checkTimer: number | undefined
     const mutations = new MutationObserver(check)
+    let local: ReturnType<typeof createChromeTranslator> | undefined
+    let waitingForClick = false
+
+    function resumeQueue() {
+      if (current && !ctx.isInvalid)
+        void chrome.runtime.sendMessage({ type: 'luma:local-ready' }).catch(() => {})
+    }
+
+    function retryTranslations() {
+      if (!current || ctx.isInvalid) return
+      current.session.configure({ ...settings, translationRevision: crypto.randomUUID() })
+      resumeQueue()
+    }
+
+    function activate(event: Event) {
+      if (!waitingForClick || !event.isTrusted) return
+      waitingForClick = false
+      retryTranslations()
+    }
+    // The player isolates bubbling events at the Shadow DOM boundary.
+    ctx.addEventListener(window, 'click', activate, { capture: true })
+    ctx.addEventListener(window, 'keydown', activate, { capture: true })
+
     function stop() {
       if (!current) return
       current.lifetime.abort()
       current.session.dispose()
       current = undefined
+    }
+
+    function deactivate() {
+      local?.dispose()
+      local = undefined
+      waitingForClick = false
+      stop()
     }
 
     async function toggleSite(enabled: boolean) {
@@ -40,7 +73,7 @@ export default defineContentScript({
             : undefined
       }
       if (!target || !settings['kino.watch']) {
-        stop()
+        deactivate()
         controls?.sync(null)
         return
       }
@@ -61,6 +94,7 @@ export default defineContentScript({
       const session = createSession(adapter, target, settings)
       current = { lifetime, session, source: target.video.currentSrc }
       controls?.sync(session)
+      resumeQueue()
       void mountPlayer(lifetime, session, adapter).catch(() => {
         if (!lifetime.signal.aborted) {
           stop()
@@ -75,7 +109,7 @@ export default defineContentScript({
       checkTimer = undefined
       controls?.dispose()
       controls = undefined
-      stop()
+      deactivate()
     }
     const unsubscribe = observeSettings((next) => {
       const active = next.enabled && next['kino.watch']
@@ -98,6 +132,26 @@ export default defineContentScript({
       if (ctx.isInvalid || sender.id !== chrome.runtime.id) return
       const reply = (value: unknown) => {
         if (!ctx.isInvalid) withLiveContext(() => respond(value))
+      }
+      if (
+        msg?.type === 'luma:local-translate' &&
+        !sender.tab &&
+        sender.url === chrome.runtime.getURL('background.js')
+      ) {
+        const pair = typeof msg.pair?.source === 'string' && direction(msg.pair.source)
+        if (!current || !pair || pair.target !== msg.pair.target || typeof msg.text !== 'string') {
+          reply({ error: 'no-page' })
+          return
+        }
+        local ??= createChromeTranslator(retryTranslations)
+        local.translate(msg.text, pair).then(
+          (result) => {
+            if ('error' in result && result.error === 'activation') waitingForClick = true
+            reply(result)
+          },
+          () => reply({ error: 'temporary' }),
+        )
+        return true
       }
       if (sender.url !== chrome.runtime.getURL('popup.html')) return
       const state = current?.session.store.getState()

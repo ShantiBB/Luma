@@ -20,6 +20,10 @@ const copy =
         rate: 'Слишком много запросов. Повторите позже.',
         offline: 'Нет связи с переводчиком.',
         temporary: 'Переводчик временно недоступен.',
+        'chrome-unavailable': 'Локальный перевод Chrome недоступен. Выберите другой переводчик в Luma.',
+        activation: 'Нажмите на слово, чтобы запустить перевод Chrome.',
+        preparing: 'Chrome готовит языковой пакет…',
+        'no-page': 'Откройте плеер заново для локального перевода.',
         'too-long': 'Фраза длиннее лимита MyMemory в 500 байт.',
         disabled: 'Перевод приостановлен.',
         storage: 'Не удалось загрузить перевод.',
@@ -36,6 +40,10 @@ const copy =
         rate: 'Too many requests. Try again later.',
         offline: 'Could not connect to translator.',
         temporary: 'Translation temporarily unavailable.',
+        'chrome-unavailable': 'Local translation is unavailable. Choose another translator in Luma.',
+        activation: 'Click a word to start Chrome Translator.',
+        preparing: 'Chrome is preparing the language pack…',
+        'no-page': 'Reopen the player to translate locally.',
         'too-long': 'This line exceeds the 500-byte MyMemory limit.',
         disabled: 'Translation paused.',
         storage: 'Could not load translation.',
@@ -51,6 +59,7 @@ function useLookup(kind: Input['kind'], text: string | undefined, language: stri
     settings.translator,
     settings.autoFallback,
     settings.autoFallback && settings.fallbackTranslator,
+    settings.myMemoryFallback,
     settings.translationRevision,
   ])
   useEffect(() => {
@@ -104,6 +113,8 @@ function WebLinks({ text, language }: { text: string; language: string }) {
 function Reply({ result, text, language }: { result?: Result; text: string; language: string }) {
   if (!result) return <small className="luma-loading">{copy.loading}</small>
   if ('text' in result) return <span>{result.text}</span>
+  if (result.error === 'preparing' || result.error === 'activation')
+    return <small className="luma-loading">{copy[result.error]}</small>
   return (
     <div className="luma-failure">
       <small>{copy[result.error]}</small>
@@ -280,32 +291,35 @@ export function Translation({
           <Reply result={line} text={text} language={language} />
         </div>
       )}
-      {item && (item.expanded || !result || 'text' in result) && (
-        <Bubble item={item} close={close}>
-          {item.expanded ? (
-            <>
-              <strong>{item.word}</strong>
-              <div className="luma-meaning">
-                <Reply result={result} text={item.word} language={language} />
-              </div>
-              <WordMarks
-                key={item.word}
-                word={item.word}
-                language={language}
-                status={statusFor(item.word)}
-              />
-              <div className="luma-context">{text}</div>
-              {result && 'text' in result && (
-                <small>{providerNames[result.provider]}</small>
-              )}
-            </>
-          ) : result && 'text' in result ? (
-            result.text
-          ) : (
-            <span className="luma-loading">{copy.loading}</span>
-          )}
-        </Bubble>
-      )}
+      {item &&
+        (item.expanded ||
+          !result ||
+          'text' in result ||
+          result.error === 'activation' ||
+          result.error === 'preparing') && (
+          <Bubble item={item} close={close}>
+            {item.expanded ? (
+              <>
+                <strong>{item.word}</strong>
+                <div className="luma-meaning">
+                  <Reply result={result} text={item.word} language={language} />
+                </div>
+                <WordMarks
+                  key={item.word}
+                  word={item.word}
+                  language={language}
+                  status={statusFor(item.word)}
+                />
+                <div className="luma-context">{text}</div>
+                {result && 'text' in result && <small>{providerNames[result.provider]}</small>}
+              </>
+            ) : result && 'text' in result ? (
+              result.text
+            ) : (
+              <span className="luma-loading">{result ? copy[result.error] : copy.loading}</span>
+            )}
+          </Bubble>
+        )}
     </div>
   )
 }

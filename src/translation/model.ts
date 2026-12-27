@@ -5,6 +5,11 @@ export type KeyCommand =
   | { type: 'vault:status' | 'vault:clear-cache' | 'vault:test-yandex' }
   | { type: 'vault:save'; provider: Provider; key: string }
   | { type: 'vault:remove'; provider: Provider }
+export const translators = ['chrome', 'mymemory', ...providers] as const
+export type TranslationProvider = (typeof translators)[number]
+export function needsKey(value: TranslationProvider): value is Provider {
+  return value !== 'chrome' && value !== 'mymemory'
+}
 export type Input = { kind: 'word' | 'line'; language: string; text: string }
 export type Failure =
   | 'missing-key'
@@ -12,13 +17,18 @@ export type Failure =
   | 'quota'
   | 'rate'
   | 'offline'
-  | 'temporary'
+  | LocalFailure['error']
   | 'too-long'
   | 'unsupported'
   | 'storage'
   | 'disabled'
-export type Result = { text: string; provider: Provider; cached: boolean } | { error: Failure }
+export type Result = { text: string; provider: TranslationProvider; cached: boolean } | { error: Failure }
 export type Direction = { source: 'en' | 'ru'; target: 'en' | 'ru' }
+export type LocalFailure = {
+  error: 'chrome-unavailable' | 'activation' | 'preparing' | 'no-page' | 'temporary'
+}
+export type LocalResult = { text: string } | LocalFailure
+export type LocalTranslate = (text: string, pair: Direction) => Promise<LocalResult>
 
 export function direction(language: string): Direction | undefined {
   switch (language.trim().toLowerCase().split(/[-_]/)[0]) {

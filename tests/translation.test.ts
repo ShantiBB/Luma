@@ -19,6 +19,22 @@ function setup() {
 
 const yandex = { ...defaults, translator: 'yandex' as const }
 
+it('allows local translation as primary or fallback with saved API keys', async () => {
+  const { engine, http, library } = setup()
+  const local = vi.fn(async () => ({ text: 'Local' }))
+  expect(await engine.translate(line, { ...defaults, translator: 'chrome' }, local)).toMatchObject({
+    provider: 'chrome',
+  })
+  expect(http).not.toHaveBeenCalled()
+  http.mockResolvedValueOnce(Response.json({}, { status: 429 }))
+  const options = { ...yandex, autoFallback: true, fallbackTranslator: 'chrome' as const }
+  expect(await engine.translate({ ...line, text: 'Another line' }, options, local)).toMatchObject({
+    provider: 'chrome',
+  })
+  expect(local).toHaveBeenCalledTimes(2)
+  library.close()
+})
+
 it('uses the service account API key for Yandex Translate v2 and caches plain text independently', async () => {
   const { engine, http, library } = setup()
   http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Текст &amp; тест' }] }))

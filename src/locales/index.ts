@@ -1,4 +1,4 @@
-import type { Provider } from '../translation/model'
+import type { TranslationProvider } from '../translation/model'
 
 const ru = {
   extension: 'Расширение',
@@ -64,7 +64,9 @@ const en: typeof ru = {
 
 export const language = chrome.i18n.getUILanguage().startsWith('ru') ? 'ru' : 'en'
 export const labels = language === 'ru' ? ru : en
-export const providerNames: Record<Provider, string> = {
+export const providerNames: Record<TranslationProvider, string> = {
+  chrome: 'Chrome Translator',
+  mymemory: 'MyMemory',
   deepl: 'DeepL',
   google: 'Google Translate',
   yandex: language === 'ru' ? 'Яндекс Переводчик' : 'Yandex Translate',
@@ -72,6 +74,10 @@ export const providerNames: Record<Provider, string> = {
 
 const translationRu = {
   title: 'Перевод',
+  chromeHint:
+    'Chrome переводит на устройстве. При первом запуске нажмите на слово в субтитрах, чтобы загрузить языковой пакет.',
+  myMemoryHint:
+    'MyMemory получает текст слов, субтитров и фраз из очереди избранного. До 5 000 символов в сутки.',
   translator: 'Переводчик',
   fallback: 'При ошибке перейти на резервный',
   fallbackTranslator: 'Резервный',
@@ -107,6 +113,10 @@ const translationRu = {
 
 const translationEn: typeof translationRu = {
   title: 'Translation',
+  chromeHint:
+    'Chrome translates on your device. Click a word in the player to download a language pack if needed.',
+  myMemoryHint:
+    'MyMemory receives words, subtitle lines and untranslated favorites. The daily limit is 5,000 characters.',
   translator: 'Translator',
   fallback: 'Use fallback on error',
   fallbackTranslator: 'Fallback',

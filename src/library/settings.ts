@@ -1,4 +1,4 @@
-import { providers, type Provider } from '../translation/model'
+import { translators, needsKey, type TranslationProvider } from '../translation/model'
 import { contextInvalidated, observeLocalChanges } from './local-changes'
 
 export const defaults = {
@@ -7,9 +7,10 @@ export const defaults = {
   pause: 'end' as 'now' | 'off' | 'end',
   pauseAfterReplay: true,
   resumeMs: 300,
-  translator: 'deepl' as Provider,
+  translator: 'deepl' as TranslationProvider,
   autoFallback: false,
-  fallbackTranslator: 'google' as Provider,
+  myMemoryFallback: false,
+  fallbackTranslator: 'google' as TranslationProvider,
   dualSubtitles: false,
   quickTranslate: true,
   hoverDelayMs: 300,
@@ -20,11 +21,22 @@ export type Settings = typeof defaults
 export function fallbackFor({
   translator,
   fallbackTranslator,
-}: Pick<Settings, 'translator' | 'fallbackTranslator'>): Provider {
-  if (providers.includes(fallbackTranslator) && fallbackTranslator !== translator)
+}: Pick<Settings, 'translator' | 'fallbackTranslator'>): TranslationProvider {
+  if (translators.includes(fallbackTranslator) && fallbackTranslator !== translator)
     return fallbackTranslator
   // Profiles from the two-provider version always alternated between DeepL and Google.
   return translator === 'deepl' ? 'google' : 'deepl'
+}
+
+// Preserve the previous local default and explicit MyMemory opt-in for profiles without keys.
+export function translationSettings(settings: Settings, configured: boolean): Settings {
+  if (configured || !needsKey(settings.translator)) return settings
+  return {
+    ...settings,
+    translator: 'chrome',
+    autoFallback: settings.autoFallback && settings.fallbackTranslator === 'mymemory',
+    ...(settings.myMemoryFallback && { autoFallback: true, fallbackTranslator: 'mymemory' as const }),
+  }
 }
 
 export function observeSettings(onChange: (settings: Settings) => void) {

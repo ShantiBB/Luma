@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fallbackFor, observeSettings, type Settings } from '../../library/settings'
 import { labels as t, language, providerNames, translationLabels as tr } from '../../locales'
-import { providers, type Provider } from '../../translation/model'
+import { providers, needsKey, type TranslationProvider } from '../../translation/model'
 import { LumaLogo } from '../../ui/LumaLogo'
 import { ClearCache, ProviderKey, useKeyStatus } from './ProviderKey'
 import './style.css'
@@ -124,9 +124,9 @@ function TranslatorSelect({
   except,
   onChange,
 }: {
-  value: Provider
-  except?: Provider
-  onChange: (value: Provider) => void
+  value: TranslationProvider
+  except?: TranslationProvider
+  onChange: (value: TranslationProvider) => void
 }) {
   return (
     <>
@@ -136,7 +136,7 @@ function TranslatorSelect({
           className="provider"
           data-testid={except ? 'fallback-translator' : 'translator'}
           value={value}
-          onChange={(e) => onChange(e.target.value as Provider)}
+          onChange={(e) => onChange(e.target.value as TranslationProvider)}
         >
           {providers
             .filter((p) => p !== except)
@@ -229,7 +229,7 @@ function Popup() {
           }
         />
         {status === null && <small role="alert">{tr.storage}</small>}
-        {status && (
+        {status && needsKey(translator) && (
           <ProviderKey
             key={'primary-' + translator}
             provider={translator}
@@ -237,7 +237,7 @@ function Popup() {
             onChange={setStatus}
           />
         )}
-        {status?.configured && !status[translator] && (
+        {status?.configured && needsKey(translator) && !status[translator] && (
           <small className="warning">{tr.noPrimary}</small>
         )}
         <label>
@@ -256,7 +256,7 @@ function Popup() {
             onChange={(next) => changeSelection({ fallbackTranslator: next })}
           />
         )}
-        {autoFallback && status && (
+        {autoFallback && status && needsKey(fallback) && (
           <ProviderKey
             key={'fallback-' + fallback}
             provider={fallback}

@@ -5,11 +5,34 @@ import { isLibraryRequest } from '../library/requests'
 import { defaults, fallbackFor, type Settings } from '../library/settings'
 import { createVault } from '../translation/vault'
 import { createTranslator } from '../translation/translator'
-import { direction, isInput, providers, type KeyCommand } from '../translation/model'
+import { direction, isInput, providers, type KeyCommand, type LocalTranslate } from '../translation/model'
 import { toolbarIcon } from '../ui/toolbar-icon'
 
 const retryAlarm = 'luma.pending'
 const settings = async () => (await chrome.storage.local.get(defaults)) as Settings
+
+type Player = { tabId: number; documentId: string }
+
+// Pin the request to the original document, even if the user navigates mid-lookup.
+function inPlayer(player?: Player): LocalTranslate {
+  return async (text, pair) => {
+    try {
+      const target =
+        player ?? ((await chrome.storage.session.get('localPlayer')).localPlayer as Player | undefined)
+      if (target) {
+        const reply = await chrome.tabs.sendMessage(
+          target.tabId,
+          { type: 'luma:local-translate', text, pair },
+          { documentId: target.documentId },
+        )
+        if (reply) return reply
+      }
+    } catch {
+      // The old document may have closed while Chrome was loading a language pack.
+    }
+    return { error: 'no-page' }
+  }
+}
 
 export default defineBackground(() => {
   const library = createLibrary()
@@ -35,9 +58,21 @@ export default defineBackground(() => {
       await chrome.alarms.create(retryAlarm, { delayInMinutes: 5 })
       for (const job of jobs) {
         const input = { kind: 'line' as const, language: job.language, text: job.text }
-        const result = await translator.translate(input, await settings())
+        const result = await translator.translate(input, await settings(), inPlayer())
         if ('error' in result) {
-          if (['missing-key', 'denied', 'disabled'].includes(result.error)) await chrome.alarms.clear(retryAlarm)
+          if (result.error === 'too-long') continue
+          if (
+            [
+              'missing-key',
+              'denied',
+              'disabled',
+              'no-page',
+              'activation',
+              'preparing',
+              'chrome-unavailable',
+            ].includes(result.error)
+          )
+            await chrome.alarms.clear(retryAlarm)
           return
         }
         if (await library.complete(job, result.text)) {
@@ -80,6 +115,7 @@ export default defineBackground(() => {
         'translator',
         'autoFallback',
         'fallbackTranslator',
+        'myMemoryFallback',
       ].some((k) => k in changes)
     ) {
       void translator.invalidate()
@@ -149,7 +185,8 @@ export default defineBackground(() => {
       manageMarks(message).then(reply, () => reply({ error: true }))
       return true
     }
-    if (sender.tab.id !== undefined && message.type === 'luma:site-icon' && typeof message.enabled === 'boolean') {
+    if (sender.tab.id === undefined || !sender.documentId) return
+    if (message.type === 'luma:site-icon' && typeof message.enabled === 'boolean') {
       // The tab can close while Chrome loads the icon.
       chrome.action.setIcon({ tabId: sender.tab.id, path: toolbarIcon(message.enabled) }).then(
         () => reply(true),
@@ -157,10 +194,21 @@ export default defineBackground(() => {
       )
       return true
     }
+    const player = { tabId: sender.tab.id, documentId: sender.documentId }
+    if (message.type === 'luma:local-ready') {
+      chrome.storage.session.set({ localPlayer: player }).then(
+        () => {
+          runQueue()
+          reply(true)
+        },
+        () => reply(false),
+      )
+      return true
+    }
     if (message.type === 'luma:translate' && isInput(message.input)) {
       const input = message.input
       settings()
-        .then((options) => translator.translate(input, options))
+        .then((options) => translator.translate(input, options, inPlayer(player)))
         .then(reply, () => reply({ error: 'storage' }))
       return true
     }
@@ -173,7 +221,9 @@ export default defineBackground(() => {
     result.then(
       (phrases) => {
         reply({ phrases })
-        if (message.type === 'phrases:toggle') runQueue()
+        if (message.type === 'phrases:toggle') {
+          void chrome.storage.session.set({ localPlayer: player }).then(runQueue, runQueue)
+        }
       },
       () => reply({ error: true }),
     )
