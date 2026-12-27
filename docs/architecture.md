@@ -1,6 +1,6 @@
 # Архитектура Luma
 
-Luma 0.10.1 поддерживает kino.watch и настольный YouTube. [WXT](../wxt.config.ts) собирает точки входа из `src/entrypoints` в одно расширение Chrome Manifest V3, подключает React и Tailwind CSS. Сеанс, шкала времени и управление воспроизведением написаны на TypeScript и работают без React.
+Luma 0.11.0 поддерживает kino.watch и настольный YouTube. [WXT](../wxt.config.ts) собирает точки входа из `src/entrypoints` в одно расширение Chrome Manifest V3, подключает React и Tailwind CSS. Сеанс, шкала времени и управление воспроизведением написаны на TypeScript и работают без React.
 
 [Правила продукта](product.md) описывают поведение Luma для зрителя, [глоссарий](../GLOSSARY.md) задаёт термины, а [история изменений после аудита](implementation-plan.md) связывает исправления с проверками.
 
