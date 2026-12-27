@@ -10,7 +10,7 @@ const url = 'https://kino.watch/item/view/test/s1e1'
 const body =
   fixture +
   `
-  <script>track.cues = [{ startTime: 0, endTime: 11, text: 'First run home to Hogwarts.' }]</script>`
+  <script>track.cues = [{ startTime: 0, endTime: 11, text: 'First running home to Hogwarts.' }]</script>`
 
 // Use the worker's existing database without creating jobs, examples or UI notifications.
 function wordMarks(seed = []) {
@@ -152,6 +152,13 @@ try {
   await learn.click()
   assert.equal(await word.getAttribute('data-status'), 'learn')
   console.log('PASS  marking a filtered word moves it to the new status and closes the detached card')
+
+  await page.locator('luma-player [data-word]').filter({ hasText: 'running' }).first().click()
+  await card.locator('[data-status="learn"][aria-pressed="true"]').click()
+  const confirm = card.locator('[data-confirm-word]')
+  assert.match(await confirm.innerText(), /\brun\b/)
+  await confirm.locator('[data-cancel]').click()
+  console.log('PASS  deleting an inflected word names the shared lemma in the confirmation')
 
   await page.evaluate(() => {
     track.language = 'ru'

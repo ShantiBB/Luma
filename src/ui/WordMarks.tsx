@@ -73,7 +73,7 @@ export function WordMarks({
 }: Props) {
   const copy = useCopy()
   const labels = usePanelText()
-  const [removal, setRemoval] = useState<{ word: string; language: string; count: number }>()
+  const [removal, setRemoval] = useState<{ word: string; language: string; lemma: string; count: number }>()
   useEffect(() => setRemoval(undefined), [word, language, status, wordMarksRevision])
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -112,7 +112,7 @@ export function WordMarks({
           const key = direction(language)?.source === 'en' ? lemma(word) : wordKey(word)
           const { words } = await readSavedWords(language)
           const entry = words.find((item) => item.word === key)
-          if (entry) setRemoval({ word, language, count: entry.examples.length })
+          if (entry) setRemoval({ word, language, lemma: entry.word, count: entry.examples.length })
           return
         }
         await setMark(language, word, value, { translation, example })
@@ -129,7 +129,7 @@ export function WordMarks({
   if (removal && removal.word === word && removal.language === language && status) {
     return (
       <div data-confirm-word="" role="group">
-        <small>{labels.confirm.replace('{word}', word).replace('{count}', String(removal.count))}</small>
+        <small>{labels.confirm.replace('{word}', removal.lemma).replace('{count}', String(removal.count))}</small>
         <div className="luma-marks">
           <button disabled={saving} data-cancel="" onClick={() => setRemoval(undefined)}>{labels.cancel}</button>
           <button
