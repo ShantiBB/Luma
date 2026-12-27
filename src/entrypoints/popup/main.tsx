@@ -10,6 +10,7 @@ import {
   type WordSource,
   type TranslationProvider,
 } from '../../translation/model'
+import type { Site } from '../../library/sites'
 import { LumaLogo } from '../../ui/LumaLogo'
 import { ClearCache, ProviderKey, useKeyStatus } from './ProviderKey'
 import './style.css'
@@ -68,6 +69,17 @@ function Popup() {
   const t = useLabels()
   const tr = useTranslationLabels()
   const [choosing, setChoosing] = useState(false)
+  const [site, setSite] = useState<Site>()
+  useEffect(() => {
+    void chrome.tabs
+      .query({ currentWindow: true, active: true })
+      .then(async ([tab]) => {
+        if (tab?.id === undefined) return
+        const current = await chrome.tabs.sendMessage(tab.id, { type: 'luma:site' })
+        if (current === 'kino.watch' || current === 'youtube.com') setSite(current)
+      })
+      .catch(() => {}) // The active tab may not have a Luma content script.
+  }, [])
   const [settings, setSettings] = useState<Settings>()
   const { status, setStatus } = useKeyStatus(settings?.translationRevision)
   const [error, setError] = useState(false)
@@ -221,8 +233,10 @@ function Popup() {
         {error && <p role="alert">{t.error}</p>}
         <ClearCache />
       </main>
-      {(!settings.enabled || !settings['kino.watch']) && (
-        <footer>{settings.enabled ? t.enableInPlayer : t.enable}</footer>
+      {(!settings.enabled || (site && !settings[site])) && (
+        <footer>
+          {!settings.enabled ? t.enable : site === 'youtube.com' ? t.enableYouTube : t.enableInPlayer}
+        </footer>
       )}
     </>
   )

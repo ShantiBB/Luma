@@ -1,0 +1,138 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  #ytd-player {
+    display: block;
+    position: relative;
+    width: 1112px;
+    height: 626px;
+  }
+  #movie_player {
+    position: relative;
+    background: #171717;
+    color: white;
+  }
+  #movie_player,
+  .html5-video-container,
+  video {
+    width: 100%;
+    height: 100%;
+  }
+  .ytp-caption-window-container {
+    position: absolute;
+    bottom: 20%;
+    left: 40%;
+  }
+  .ytp-chrome-bottom {
+    position: absolute;
+    bottom: 0;
+    inset-inline: 12px;
+    height: 59px;
+  }
+  .ytp-progress-bar-container {
+    position: absolute;
+    top: -3px;
+    width: 100%;
+    height: 6px;
+    background: #ddd;
+  }
+  .ytp-chrome-controls,
+  .ytp-right-controls,
+  .ytp-right-controls-left {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: 100%;
+  }
+  .ytp-button {
+    padding: 0;
+    width: 48px;
+    height: 40px;
+  }
+</style>
+<ytd-player id="ytd-player">
+  <div id="movie_player" class="html5-video-player ytp-delhi-modern ytp-exp-bottom-control-flexbox">
+    <div class="html5-video-container"><video class="html5-main-video" muted playsinline></video></div>
+    <div class="ytp-caption-window-container">
+      <div class="caption-window"><span class="ytp-caption-segment">Native captions</span></div>
+    </div>
+    <div class="ytp-chrome-bottom">
+      <div class="ytp-progress-bar-container"></div>
+      <div class="ytp-chrome-controls">
+        <div class="ytp-right-controls">
+          <div class="ytp-right-controls-left">
+            <button class="ytp-button ytp-expand-right-bottom-section-button" hidden>Expand</button>
+            <button class="ytp-button ytp-autonav-toggle" data-tooltip-target-id="ytp-autonav-toggle-button">
+              <div class="ytp-autonav-toggle-button-container">
+                <div class="ytp-autonav-toggle-button" aria-checked="true">Auto</div>
+              </div>
+            </button>
+            <button class="ytp-button ytp-subtitles-button" aria-pressed="true">CC</button>
+            <button class="ytp-button ytp-settings-button">Menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ytd-player>
+<script>
+  // Twelve seconds of seekable mono PCM silence at 12 kHz.
+  const video = document.querySelector('video')
+  const samples = new Int16Array(12000 * 12)
+  video.src = URL.createObjectURL(
+    new Blob(
+      [
+        'RIFF',
+        new Uint32Array([samples.byteLength + 36]),
+        'WAVEfmt ',
+        new Uint32Array([16]),
+        new Uint16Array([1, 1]),
+        new Uint32Array([12000, 24000]),
+        new Uint16Array([2, 16]),
+        'data',
+        new Uint32Array([samples.byteLength]),
+        samples,
+      ],
+      { type: 'audio/wav' },
+    ),
+  )
+
+  const player = document.querySelector('#movie_player')
+  // YouTube writes the measured width inline and refreshes it on window resize.
+  const bar = player.querySelector('.ytp-chrome-bottom')
+  function resizeControls() {
+    bar.style.width = player.clientWidth - 24 + 'px'
+  }
+  window.addEventListener('resize', resizeControls)
+  resizeControls()
+  const cc = player.querySelector('.ytp-subtitles-button')
+  const track = { languageCode: 'en', vss_id: '.en' }
+  const videoId = () => new URL(location.href).searchParams.get('v')
+  player.getVideoData = () => ({ video_id: videoId() })
+  player.getOption = (module, key) => {
+    if (module !== 'captions') return
+    if (key === 'tracklist') return [track]
+    if (key === 'track') return cc.ariaPressed === 'true' ? track : {}
+  }
+  const url = () => '/api/timedtext?v=' + videoId() + '&lang=en&fmt=json3'
+  function loadCaptions() {
+    const request = new XMLHttpRequest()
+    request.open('GET', url())
+    request.onload = () => {
+      player.dataset.loaded = JSON.parse(request.responseText).events[0].segs[0].utf8
+    }
+    request.send()
+  }
+  cc.addEventListener('click', () => {
+    cc.ariaPressed = String(cc.ariaPressed !== 'true')
+    if (cc.ariaPressed === 'true') loadCaptions()
+    player.dispatchEvent(new Event('onApiChange'))
+  })
+  document.addEventListener('yt-navigate-finish', async () => {
+    if (!videoId()) return
+    const response = await fetch(url())
+    const { events } = await response.json()
+    player.dataset.loaded = events[0].segs[0].utf8
+  })
+  loadCaptions()
+</script>

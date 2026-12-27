@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useStore } from 'zustand'
 import { useLabels } from '../locales'
-import type { PlayerControls, PlatformAdapter } from '../platforms/adapter'
+import type { PlayerControls, PlayerTarget, PlatformAdapter } from '../platforms/adapter'
 import type { Session } from '../session/session'
 import { shortcutHint } from './shortcuts'
 import css from './controls.css?inline'
@@ -85,8 +85,12 @@ function PhraseButton({ session, direction }: { session: Session; direction: 'pr
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <path stroke="var(--light)" d={previous ? 'm10 10-6 6 6 6' : 'm22 10 6 6-6 6'} />
-        <path d={previous ? 'M15 12.5h12M15 19.5h8' : 'M5 12.5h12M5 19.5h8'} />
+        <path
+          className="phrase-arrow"
+          stroke="var(--light)"
+          d={previous ? 'm10 10-6 6 6 6' : 'm22 10 6 6-6 6'}
+        />
+        <path className="phrase-lines" d={previous ? 'M15 12.5h12M15 19.5h8' : 'M5 12.5h12M5 19.5h8'} />
       </svg>
     </button>
   )
@@ -109,7 +113,7 @@ function control(name: keyof PlayerControls) {
 }
 
 export function mountControls(
-  player: HTMLElement,
+  { player, layoutRoot }: PlayerTarget,
   place: NonNullable<PlatformAdapter['placeControls']>,
   toggle: Toggle,
 ) {
@@ -120,6 +124,7 @@ export function mountControls(
   let rendered: Session | null | undefined
   return {
     player,
+    layoutRoot,
     sync(session: Session | null) {
       if (rendered !== session) {
         rendered = session

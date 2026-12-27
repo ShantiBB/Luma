@@ -1,0 +1,38 @@
+#movie_player luma-site {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+#movie_player:not(.ytp-autohide) ~ luma-player {
+  --luma-controls-clearance: calc(var(--luma-toolbar-height, 60px) + 10px);
+}
+
+#movie_player > :is(luma-previous, luma-next) {
+  --size: 40px;
+  left: 12px;
+  bottom: calc(var(--luma-toolbar-height, 60px) + 32px);
+  z-index: 31;
+  transform: none;
+}
+#movie_player > luma-next {
+  bottom: calc(var(--luma-toolbar-height, 60px) + 84px);
+}
+#movie_player.ytp-autohide :is(luma-site, luma-previous, luma-next),
+#movie_player.ytp-autohide ~ luma-player:not(:hover)::part(panel-open) {
+  visibility: hidden;
+}
+
+[data-luma-youtube-anchor] {
+  position: relative;
+}
+/* Let YouTube lay out the video, chapters, controls and popups as one unit. */
+[data-luma-panel] > #movie_player {
+  width: calc(100% - var(--luma-panel-width)) !important;
+  background-color: #000;
+}
+
+#movie_player[data-luma-captions] .ytp-caption-window-container {
+  visibility: hidden !important;
+}

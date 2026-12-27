@@ -10,7 +10,7 @@ export default defineConfig({
   manifest: {
     name: 'Luma',
     action: { default_icon: toolbarIcon(true) },
-    description: 'Интерактивные субтитры, умная пауза и повтор реплик на kino.watch.',
+    description: 'Интерактивные субтитры, умная пауза и переходы по фразам на kino.watch и YouTube.',
     permissions: ['storage', 'alarms'],
     host_permissions: [
       'https://api.cognitive.microsofttranslator.com/*',

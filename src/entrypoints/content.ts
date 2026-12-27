@@ -1,6 +1,8 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import { ContentScriptContext } from 'wxt/utils/content-script-context'
 import { kinoWatch } from '../platforms/kino-watch'
+import { youtube } from '../platforms/youtube'
+import { siteForUrl } from '../library/sites'
 import { createSession, type Session } from '../session/session'
 import { observeSettings, type Settings } from '../library/settings'
 import { requestPhrases } from '../library/requests'
@@ -12,14 +14,16 @@ import { createChromeTranslator } from '../translation/chrome'
 import { direction } from '../translation/model'
 
 export default defineContentScript({
-  matches: ['https://kino.watch/*'],
+  matches: ['https://kino.watch/*', 'https://www.youtube.com/*'],
   main(ctx) {
-    const adapter = kinoWatch
+    const site = siteForUrl(location.href)
+    if (!site) return
+    const adapter = site === youtube.id ? youtube : kinoWatch
     let current: { session: Session; lifetime: ContentScriptContext; source: string } | undefined
     let controls: ReturnType<typeof mountControls> | undefined
     let settings: Settings
     let checkTimer: number | undefined
-    const mutations = new MutationObserver(check)
+    let stopObserving: (() => void) | undefined
     let local: ReturnType<typeof createChromeTranslator> | undefined
     let waitingForClick = false
 
@@ -59,21 +63,26 @@ export default defineContentScript({
 
     async function toggleSite(enabled: boolean) {
       if (ctx.isInvalid || !chrome.runtime?.id) return
-      await chrome.storage.local.set({ 'kino.watch': enabled })
+      await chrome.storage.local.set({ [adapter.id]: enabled })
     }
 
     function check() {
       if (ctx.isInvalid || !settings.enabled) return
       const target = adapter.find()
+      const changed = controls?.player !== target?.player || controls?.layoutRoot !== target?.layoutRoot
+      if (!stopObserving || changed) {
+        stopObserving?.()
+        stopObserving = adapter.observe(target?.player, check)
+      }
       // The toolbar switch must outlive the subtitle session so it can turn it back on.
-      if (controls?.player !== target?.player) {
+      if (changed) {
         controls?.dispose()
         controls =
           target && adapter.placeControls
-            ? mountControls(target.player, adapter.placeControls, toggleSite)
+            ? mountControls(target, adapter.placeControls, toggleSite)
             : undefined
       }
-      if (!target || !settings['kino.watch']) {
+      if (!target || !settings[adapter.id]) {
         deactivate()
         controls?.sync(null)
         return
@@ -81,6 +90,7 @@ export default defineContentScript({
       if (
         current &&
         target.player === current.session.target.player &&
+        target.layoutRoot === current.session.target.layoutRoot &&
         target.video === current.session.target.video &&
         target.videoId === current.session.target.videoId &&
         target.video.currentSrc === current.source
@@ -105,7 +115,8 @@ export default defineContentScript({
     }
 
     function disconnect() {
-      mutations.disconnect()
+      stopObserving?.()
+      stopObserving = undefined
       clearInterval(checkTimer)
       checkTimer = undefined
       controls?.dispose()
@@ -114,16 +125,15 @@ export default defineContentScript({
     }
     const unsubscribe = observeSettings((next) => {
       setUiLanguage(next.uiLanguage)
-      const active = next.enabled && next['kino.watch']
-      if (!settings || active !== (settings.enabled && settings['kino.watch'])) {
+      const active = next.enabled && next[adapter.id]
+      if (!settings || active !== (settings.enabled && settings[adapter.id])) {
         void chrome.runtime.sendMessage({ type: 'luma:site-icon', enabled: active }).catch(() => {})
       }
       settings = next
       if (!next.enabled) return disconnect()
       if (checkTimer === undefined) {
-        mutations.observe(document.documentElement, { subtree: true, childList: true })
         checkTimer = window.setInterval(check, 750)
-      } else if (next['kino.watch']) current?.session.configure(next)
+      } else if (next[adapter.id]) current?.session.configure(next)
       check()
     })
     const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (
@@ -156,6 +166,10 @@ export default defineContentScript({
         return true
       }
       if (sender.url !== chrome.runtime.getURL('popup.html')) return
+      if (msg?.type === 'luma:site') {
+        reply(adapter.id)
+        return
+      }
       const state = current?.session.store.getState()
       if (msg?.type === 'luma:status' && current && state) {
         // The popup may receive the queue notification before this tab has refreshed its store.

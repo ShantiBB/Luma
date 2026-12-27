@@ -20,6 +20,7 @@ const ru = {
   ms: 'мс',
   choose: 'Выберите дорожку субтитров в плеере kino.watch.',
   enable: 'Включите «Расширение» вверху этого окна.',
+  enableYouTube: 'Чтобы включить Luma, нажмите её значок слева от автовоспроизведения в плеере YouTube.',
   enableInPlayer:
     'Чтобы включить Luma, нажмите её значок в правой части панели плеера kino.watch, перед списком эпизодов или настройками.',
   empty: 'Нажмите звезду рядом с репликой, чтобы сохранить её здесь.',
@@ -50,6 +51,7 @@ const en: typeof ru = {
   ms: 'ms',
   choose: 'Select a subtitle track in the kino.watch player.',
   enable: 'Turn on the Extension switch at the top of this window.',
+  enableYouTube: 'To enable Luma, click its icon to the left of Autoplay in the YouTube player.',
   enableInPlayer:
     'To enable Luma, click its icon on the right of the kino.watch toolbar, just before the episode list or settings.',
   empty: 'Click the star next to a subtitle line to save it here.',
@@ -73,8 +75,23 @@ export function setUiLanguage(value: Settings['uiLanguage']) {
   return resolved
 }
 
-export const getLabels = () => (useUiLanguage.getState() === 'ru' ? ru : en)
-export const useLabels = () => (useUiLanguage() === 'ru' ? ru : en)
+const youtubeLabels = {
+  ru: {
+    ...ru,
+    enableSite: 'Включить Luma на YouTube',
+    disableSite: 'Выключить Luma на YouTube',
+    choose: 'Включите субтитры (CC) в плеере YouTube. Если фразы не появились, выберите другую дорожку.',
+  },
+  en: {
+    ...en,
+    enableSite: 'Enable Luma on YouTube',
+    disableSite: 'Disable Luma on YouTube',
+    choose: 'Turn on captions (CC) in the YouTube player. If the list stays empty, try another track.',
+  },
+}
+const labels = globalThis.location?.hostname === 'www.youtube.com' ? youtubeLabels : { ru, en }
+export const getLabels = () => labels[useUiLanguage.getState()]
+export const useLabels = () => labels[useUiLanguage()]
 
 const providersEn: Record<WordSource, string> = {
   inherit: 'Default',

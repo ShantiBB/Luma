@@ -64,6 +64,33 @@ svg {
 :host(luma-site) button[aria-pressed='false'] {
   color: #626262;
 }
+:host([data-chevron]) button {
+  background: transparent;
+  backdrop-filter: none;
+  color: rgb(255 255 255 / 65%);
+  outline-color: white;
+}
+:host([data-chevron]) button:not([aria-disabled='true']):hover {
+  background: rgb(0 0 0 / 35%);
+  color: white;
+  transform: none;
+}
+:host([data-chevron]) svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 3px #000d);
+}
+:host([data-chevron]) .phrase-lines {
+  display: none;
+}
+:host([data-chevron]) .phrase-arrow {
+  stroke: currentColor;
+  translate: 9px;
+}
+:host(luma-next[data-chevron]) .phrase-arrow {
+  translate: -9px;
+}
 [role='alert'] {
   position: absolute;
   bottom: calc(100% + 6px);
