@@ -19,6 +19,8 @@ export const appearanceDefaults = {
 
 export const defaults = {
   enabled: true,
+  uiTheme: 'dark' as 'dark' | 'light' | 'system',
+  infoNotifications: true,
   uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
   'kino.watch': true,
   'youtube.com': true,

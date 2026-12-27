@@ -1,4 +1,5 @@
 import { Dexie } from 'dexie'
+import { backupManagement } from './backup'
 import type { Cue } from '../subtitles/timeline'
 import {
   dataManagement,
@@ -279,6 +280,7 @@ export function createLibrary(name = 'luma') {
 
   return {
     ...dataManagement(tables),
+    ...backupManagement(tables),
     list,
     toggle,
     async readMarks(language: WordMark['language'], words: string[]): Promise<[string, WordStatus][]> {
