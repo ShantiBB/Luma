@@ -57,6 +57,14 @@ it('treats a quota flag or warning in a successful response as exhausted quota',
   }
 })
 
+it('uses the reset countdown in a quota warning when MyMemory omits Retry-After', async () => {
+  const responseDetails = 'MYMEMORY WARNING: NEXT AVAILABLE IN 01 HOURS 02 MINUTES 03 SECONDS'
+  const http = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+    responseStatus: 429, quotaFinished: true, responseDetails,
+  }))
+  expect(await requestMyMemory('Hi', en, signal, http)).toEqual({ error: 'quota', wait: 3_723_000 })
+})
+
 it('checks HTTP and application statuses and honors Retry-After without retries', async () => {
   const http = vi.fn<typeof fetch>()
   http.mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '12' } }))

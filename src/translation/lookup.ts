@@ -61,7 +61,9 @@ export function createLineBuffer(request = requestLookup, cached = readCachedLin
   }
   function load(input: Input, id: string) {
     const hit = ready.get(id)
-    if (hit) return Promise.resolve(hit)
+    // Keep a prepared backup visible, but let the worker check whether the
+    // primary can be used again. It owns both the deadline and provider caches.
+    if (hit && !hit.primaryError) return Promise.resolve(hit)
     const running = pending.get(id)
     if (running) return running
     const task = request(input)
@@ -74,8 +76,14 @@ export function createLineBuffer(request = requestLookup, cached = readCachedLin
   // matches or starts immediately, ahead of the rest of the panel.
   let panel: Promise<unknown> = Promise.resolve()
   function loadPanel(input: Input, id: string, signal: AbortSignal) {
+    const shared = pending.get(id)
+    if (shared) return shared
     const task = panel.then(async () => {
-      while (pending.size && !signal.aborted) await Promise.allSettled(pending.values())
+      while (pending.size && !signal.aborted) {
+        const current = pending.get(id)
+        if (current) return current
+        await Promise.allSettled(pending.values())
+      }
       if (!signal.aborted) return load(input, id)
     })
     panel = task.catch(() => {})

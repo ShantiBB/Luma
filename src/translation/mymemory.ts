@@ -42,7 +42,10 @@ export async function requestMyMemory(
     warning.test(result) ||
     warning.test(details)
   ) {
-    return { error: 'quota', wait: retryAfter(response, 86_400_000) }
+    const reset = /next available in\s+(\d{1,2}) hours?\s+(\d{1,2}) minutes?\s+(\d{1,2}) seconds?/i
+      .exec(details + ' ' + result)
+    const seconds = reset ? Number(reset[1]) * 3600 + Number(reset[2]) * 60 + Number(reset[3]) : 86_400
+    return { error: 'quota', wait: retryAfter(response, seconds * 1000) }
   }
   const status = response.ok ? json?.responseStatus : response.status
   if (status === 429 || status === '429') return { error: 'rate', wait: retryAfter(response, 60_000) }

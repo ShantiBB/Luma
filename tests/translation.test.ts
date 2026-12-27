@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { it, expect, vi } from 'vitest'
 import { createTranslator } from '../src/translation/translator'
+import { createLineBuffer, lookupId } from '../src/translation/lookup'
 import { createLibrary } from '../src/library/phrases'
 import { defaults, fallbackFor } from '../src/library/settings'
 
@@ -96,7 +97,31 @@ it('does not send more text to a network provider after a transport failure', as
   expect(await engine.translate(line, options)).toEqual({ error: 'offline' })
   expect(await engine.translate({ ...line, text: 'Next' }, options)).toEqual({ error: 'offline' })
   expect(http).toHaveBeenCalledOnce()
+  engine.online()
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Основной' }] }))
+  expect(await engine.translate(line, options)).toMatchObject({ provider: 'deepl', cached: false })
+  expect(http).toHaveBeenCalledTimes(2)
   library.close()
+})
+
+it('waits five minutes before retrying a service that returned a malformed response', async () => {
+  const { engine, http, library } = setup()
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    http.mockResolvedValueOnce(Response.json({ translations: [] }))
+    http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Снова работает' }] }))
+    expect(await engine.translate(line, defaults)).toEqual({ error: 'temporary' })
+    now.mockReturnValue(start + 299_999)
+    expect(await engine.translate(line, defaults)).toEqual({ error: 'temporary' })
+    expect(http).toHaveBeenCalledOnce()
+    now.mockReturnValue(start + 300_000)
+    expect(await engine.translate(line, defaults)).toMatchObject({ provider: 'deepl' })
+    expect(http).toHaveBeenCalledTimes(2)
+  } finally {
+    now.mockRestore()
+    library.close()
+  }
 })
 
 it('can read the persistent line cache while scrolling without starting a translation', async () => {
@@ -136,6 +161,46 @@ it('keeps a paid translation available if the cache cannot grow', async () => {
     provider: 'deepl', text: 'Работает', storageFull: true,
   })
   expect(http).toHaveBeenCalledOnce()
+  library.close()
+})
+
+it('reuses a prepared backup during cooldown but restores the primary on replay of the same line', async () => {
+  const { engine, http, library } = setup()
+  const options = { ...defaults, autoFallback: true }
+  const id = lookupId(line, options)
+  const buffer = createLineBuffer((input) => engine.translate(input, options))
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    http.mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '15' } }))
+    http.mockResolvedValueOnce(Response.json({ data: { translations: [{ translatedText: 'Резерв' }] } }))
+    http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Основной' }] }))
+    await buffer.load(line, id)
+    expect(buffer.peek(id)).toMatchObject({ provider: 'google' })
+    now.mockReturnValue(start + 14_999)
+    expect(await buffer.load(line, id)).toMatchObject({ provider: 'google' })
+    expect(http).toHaveBeenCalledTimes(2)
+    now.mockReturnValue(start + 15_000)
+    expect(await buffer.load(line, id)).toMatchObject({ provider: 'deepl' })
+    expect(buffer.peek(id)).toMatchObject({ text: 'Основной' })
+    expect(http).toHaveBeenCalledTimes(3)
+  } finally {
+    now.mockRestore()
+    library.close()
+  }
+})
+
+it('keeps a rejected key blocked when a different provider is edited', async () => {
+  const { engine, http, library } = setup()
+  http.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  http.mockResolvedValueOnce(Response.json({ translations: [{ text: 'Работает' }] }))
+  expect(await engine.translate(line, defaults)).toEqual({ error: 'denied' })
+  await engine.invalidate('google')
+  expect(await engine.translate(line, defaults)).toEqual({ error: 'denied' })
+  expect(http).toHaveBeenCalledOnce()
+  await engine.invalidate('deepl')
+  expect(await engine.translate(line, defaults)).toMatchObject({ provider: 'deepl', cached: false })
+  expect(http).toHaveBeenCalledTimes(2)
   library.close()
 })
 

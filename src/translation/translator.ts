@@ -192,14 +192,15 @@ export function createTranslator(
     online() {
       unreachableUntil = 0
     },
-    async invalidate(clearCooldowns = false) {
+    async invalidate(changedKeys: boolean | KeyProvider = false) {
       lifetime.abort()
       lifetime = new AbortController()
       flights.clear()
       misses.clear()
-      if (clearCooldowns) {
-        for (const provider of keyProviders) cooldowns.delete(provider)
-        await state?.remove(keyProviders.map((provider) => 'luma.retry.' + provider))
+      if (changedKeys) {
+        const providers = changedKeys === true ? keyProviders : [changedKeys]
+        for (const provider of providers) cooldowns.delete(provider)
+        await state?.remove(providers.map((provider) => 'luma.retry.' + provider))
       }
     },
     // The explicit popup check must exercise this key, even after a permission change.

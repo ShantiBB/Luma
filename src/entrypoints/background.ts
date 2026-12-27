@@ -236,7 +236,7 @@ export default defineBackground(() => {
           await vault.remove(msg.provider)
         }
         wordRevision++
-        await translator.invalidate(true)
+        await translator.invalidate(msg.provider)
         break
       case 'vault:clear-cache':
         await translator.invalidate()

@@ -8,6 +8,17 @@ const id = lookupId(input, defaults)
 const translation: Result = { text: 'Готов?', provider: 'deepl', cached: false }
 
 describe('player translation buffer', () => {
+  it('lets the panel share the current lookup even when the response is an error', async () => {
+    const pending = Promise.withResolvers<Result>()
+    const request = vi.fn(() => pending.promise)
+    const buffer = createLineBuffer(request)
+    const current = buffer.load(input, id)
+    const panel = buffer.loadPanel(input, id, new AbortController().signal)
+    pending.resolve({ error: 'temporary' })
+    expect(await panel).toEqual(await current)
+    expect(request).toHaveBeenCalledOnce()
+  })
+
   it('displays a persistent hit before the panel delay without starting a translation', async () => {
     const request = vi.fn(async () => translation)
     const read = vi.fn(async () => ({ ...translation, cached: true }))
