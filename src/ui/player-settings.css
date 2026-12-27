@@ -23,30 +23,30 @@
   gap: 6px;
   padding-right: 10px;
   border-radius: 7px;
-  border: 1px solid #ffffff1a;
-  background: #27272d;
-  color: #b0afbd;
+  border: 1px solid var(--field-border);
+  background: var(--field);
+  color: var(--dim);
   font-size: 13px;
 }
 .setting-number:focus-within {
-  border-color: #b699ff;
+  border-color: var(--light);
 }
 .panel-settings .setting-number input[type='number'] {
   width: 100%;
   min-width: 0;
   height: 29px;
   padding: 0 0 0 10px;
-  color: #f4f4f5;
+  color: var(--ink);
   text-align: left;
   border: none;
   background: transparent;
   cursor: text;
 }
 .luma-prefs {
-  border-top: 1px solid #ffffff12;
+  border-top: 1px solid var(--line);
   font-size: 13px;
   min-width: 0;
-  color: #e4e3ec;
+  color: var(--ink);
 }
 .luma-prefs summary {
   display: flex;
@@ -67,7 +67,7 @@
   height: 6px;
   transform: rotate(45deg);
   margin: -3px 6px 0;
-  color: #b6b5c3;
+  color: var(--dim);
 }
 .luma-prefs[open] summary::after {
   margin-top: 3px;
@@ -75,17 +75,17 @@
 }
 .luma-prefs[open] summary,
 .luma-prefs summary:hover {
-  color: #ba9eff;
+  color: var(--light);
 }
 .luma-prefs summary:focus-visible {
-  outline: 2px solid #ad8bff;
+  outline: 2px solid var(--violet);
   outline-offset: -2px;
 }
 .panel-settings .luma-prefs + .luma-prefs {
   margin-top: -12px;
 }
 .luma-phrase-buttons {
-  border-top: 1px solid #ffffff12;
+  border-top: 1px solid var(--line);
   min-height: 36px;
 }
 .panel-settings .luma-phrase-buttons {
@@ -101,35 +101,35 @@
   width: 112px;
   padding: 4px 5px;
   border-radius: 6px;
-  border: 1px solid #ffffff20;
-  background: #28282f;
-  color: #f2f1f8;
+  border: 1px solid var(--field-border);
+  background: var(--field);
+  color: var(--ink);
   text-align: center;
   font-size: 13px;
   cursor: pointer;
 }
 .luma-prefs .luma-shortcuts input[data-hotkey]:focus {
-  outline: 2px solid #ad8bff;
+  outline: 2px solid var(--violet);
   outline-offset: -2px;
-  background: #302544;
+  background: light-dark(#f2ecff, #302544);
 }
 .luma-shortcuts small {
-  color: #b9b8c5;
+  color: var(--dim);
   font-size: 12px;
   line-height: 1.4;
 }
 .luma-shortcuts small[role='alert'] {
-  color: #ffadad;
+  color: var(--danger);
 }
 .luma-shortcuts button[data-reset-shortcuts] {
   display: block;
-  background: #ffffff0a;
+  background: var(--soft);
   border-radius: 6px;
-  color: #ba9eff;
+  color: var(--light);
   text-align: center;
   padding: 6px 9px;
   font-size: 13px;
 }
 .luma-shortcuts button[data-reset-shortcuts]:hover {
-  background: #ffffff14;
+  background: var(--hover);
 }

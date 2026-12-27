@@ -2,7 +2,7 @@
   display: grid;
   gap: 10px;
   padding: 8px 12px 12px;
-  background: #101013;
+  background: var(--panel-page);
   font-variant-numeric: tabular-nums;
 }
 .luma-panel:not(:has(.panel-settings)) .word-tools {
@@ -28,7 +28,7 @@
 .word-views {
   padding: 3px;
   border-radius: 10px;
-  background: #202026;
+  background: light-dark(#e8e6f0, #202026);
   gap: 2px;
 }
 .word-views button {
@@ -40,18 +40,18 @@
   border-radius: 7px;
   font-size: 13px;
   font-weight: 550;
-  color: #b6b5c3;
+  color: var(--dim);
 }
 .word-views svg {
   width: 16px;
   height: 16px;
 }
 .word-views button:hover {
-  color: #f3f2f7;
-  background: #ffffff09;
+  color: var(--ink);
+  background: var(--soft);
 }
 .word-views [aria-pressed='true'] {
-  color: #d7c7ff;
+  color: light-dark(#5c2eac, #d7c7ff);
   background: #8b5cf62b;
   box-shadow: inset 0 0 0 1px #b299ff26;
 }
@@ -59,7 +59,7 @@
   gap: 7px;
 }
 .panel-filters button {
-  --tone: var(--luma-mark, #c2b1ff);
+  --tone: var(--luma-mark, var(--light));
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
@@ -80,7 +80,7 @@
 }
 .panel-filters button span {
   grid-column: 1 / -1;
-  color: color-mix(in srgb, var(--tone) 70%, #ededf5);
+  color: color-mix(in srgb, var(--tone) 70%, var(--ink));
   font-weight: 500;
   line-height: 1.25;
 }
@@ -101,7 +101,7 @@
   align-items: center;
   gap: 7px;
   min-height: 33px;
-  color: #c9b9f4;
+  color: light-dark(#6736be, #c9b9f4);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -110,7 +110,7 @@
   list-style: none;
 }
 .rank-band summary:hover {
-  color: #ebdfff;
+  color: light-dark(#51249e, #ebdfff);
 }
 .rank-band summary:focus-visible {
   outline: 2px solid var(--violet);
@@ -146,7 +146,7 @@
 .count-label {
   margin-top: 4px;
   border-radius: 6px;
-  background: #ffffff0a;
+  background: var(--soft);
   color: var(--muted);
   font-size: 11px;
   line-height: 19px;
@@ -155,11 +155,11 @@
   text-align: center;
 }
 .count-row:is([data-count-min='5'], [data-count-min='10']) .count-label {
-  color: #c5b2fd;
+  color: var(--light);
   background: #9078fe1a;
 }
 .count-row:is([data-count-min='20'], [data-count-min='50']) .count-label {
-  color: #dfd3ff;
+  color: light-dark(#57269d, #dfd3ff);
   background: #8b5cf640;
 }
 .count-row > div {
@@ -171,7 +171,7 @@
 .count-row .count-word {
   padding: 3px 5px;
   border-radius: 6px;
-  color: var(--luma-mark, #e0deea);
+  color: var(--luma-mark, var(--ink));
   font-size: 15px;
   font-weight: 500;
   min-width: 0;
@@ -196,11 +196,11 @@
   position: static;
 }
 .video-counts [data-count-min='50'] .count-label {
-  color: #ffe2aa;
+  color: light-dark(#87520b, #ffe2aa);
   background: #e6a64624;
 }
 .video-counts [data-count-min='20'] .count-label {
-  color: #9ce7ef;
+  color: light-dark(#00637b, #9ce7ef);
   background: #5bc4ea24;
 }
 .count-row .count-word[data-examples-open] {
@@ -210,7 +210,7 @@
 .panel-entry.word-examples {
   flex: 0 0 100%;
   min-width: 0;
-  background: #1b1b20;
+  background: var(--surface);
   margin: 3px 0;
   border-radius: 9px;
 }
@@ -219,7 +219,7 @@
 }
 .word-examples .panel-forms > b {
   font-size: 13px;
-  color: #d7c7ff;
+  color: light-dark(#5c2eac, #d7c7ff);
   font-weight: 600;
   opacity: 1;
   margin: 0;

@@ -38,19 +38,19 @@
 
 /* Scoped to the panel so the subtitle scale never affects the toolbar or transcript. */
 .luma-panel {
-  --violet: #ad8bff;
-  --line: #ffffff10;
-  --muted: #aaa9b6;
+  --violet: var(--light);
+  --line: light-dark(#201c2b16, #ffffff10);
+  --muted: var(--dim);
+  --panel-page: light-dark(#f6f5fa, #101013);
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 1;
   width: var(--luma-panel-width);
   display: flex;
   flex-direction: column;
-  color: #f3f2f7;
-  background: #101013;
-  box-shadow: inset 1px 0 #ffffff17;
-  color-scheme: dark;
+  color: var(--ink);
+  background: var(--panel-page);
+  box-shadow: inset 1px 0 var(--line);
   pointer-events: auto;
   text-shadow: none;
   text-align: left;
@@ -101,7 +101,7 @@
   width: 3px;
   height: 36px;
   border-radius: 4px;
-  background: #494852;
+  background: var(--scrollbar);
 }
 .panel-resize:is(:hover, :active, :focus-visible)::before {
   height: 100%;
@@ -114,7 +114,7 @@
   flex: none;
   padding: 0 6px 0 9px;
   height: 46px;
-  background: #1b1b20;
+  background: var(--surface);
   box-shadow: inset 0 -1px var(--line);
 }
 .luma-panel [role='tablist'] {
@@ -133,7 +133,7 @@
   color: var(--muted);
 }
 .luma-panel [role='tab']:is(:hover, [aria-selected='true']) {
-  color: white;
+  color: var(--ink);
 }
 .luma-panel [role='tab'][aria-selected='true']::after {
   content: '';
@@ -141,7 +141,7 @@
   inset: auto 4px 0;
   height: 3px;
   border-radius: 3px 3px 0 0;
-  background: #996fff;
+  background: var(--accent);
 }
 .luma-panel .panel-icon {
   display: grid;
@@ -150,11 +150,11 @@
   height: 30px;
   flex: none;
   border-radius: 7px;
-  color: #c1bfca;
+  color: light-dark(#645e74, #c1bfca);
 }
 .luma-panel .panel-icon:is(:hover, :focus-visible) {
-  background: #ffffff10;
-  color: #fff;
+  background: light-dark(#201c2b16, #ffffff10);
+  color: var(--ink);
 }
 .luma-panel header [aria-pressed='true'] {
   background: #8b5cf62e;
@@ -166,7 +166,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
-  scrollbar-color: #52515c transparent;
+  scrollbar-color: var(--scrollbar) transparent;
   scrollbar-width: thin;
   outline: none;
 }
@@ -183,22 +183,22 @@
   box-shadow: inset 0 -1px var(--line);
 }
 .panel-line:nth-child(even) {
-  background: #ffffff04;
+  background: light-dark(#201c2b05, #ffffff04);
 }
 .panel-line:is(:hover, :has(:focus-visible)) {
-  background: #ffffff0b;
+  background: var(--soft);
 }
 .panel-line[data-current-line] {
   background: #8b5cf625;
   box-shadow:
-    inset 3px 0 #9c76ff,
+    inset 3px 0 var(--accent),
     inset 0 -1px var(--line);
 }
 .panel-copy {
   flex: 1;
   min-width: 0;
   padding: 10px 0;
-  color: #dddce5;
+  color: light-dark(#373145, #dddce5);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -212,14 +212,14 @@
   border-radius: 3px;
 }
 [data-current-line] .panel-copy {
-  color: white;
+  color: var(--ink);
 }
 .panel-copy .luma-word[data-match] {
-  background: #ffffff21;
+  background: light-dark(#201c2b1f, #ffffff21);
 }
 .luma-panel .panel-translation {
   margin-top: 3px;
-  color: #aeabba;
+  color: var(--dim);
   font-size: 0.91em;
   font-weight: 400;
 }
@@ -235,16 +235,15 @@
   opacity: 1;
 }
 .luma-panel .panel-line [data-panel-play] {
-  color: #a67dff;
+  color: var(--light);
 }
 .luma-panel .panel-line [data-panel-star] {
-  color: #ffcd70;
+  color: light-dark(#996006, #ffcd70);
 }
 .luma-panel .panel-line [data-delete-example] {
-  color: #f4a1ac;
+  color: var(--danger);
 }
-.luma-panel .panel-follow,
-.luma-panel .panel-notice {
+.luma-panel .panel-follow {
   position: absolute;
   display: flex;
   align-items: center;
@@ -261,16 +260,10 @@
   padding: 9px 15px;
   color: white;
   background: #7044cd;
-  box-shadow: 0 3px 14px #0007;
+  box-shadow: 0 3px 14px light-dark(#201c2b26, #0007);
 }
 .luma-panel .panel-follow:hover {
   background: #8051df;
-}
-.luma-panel .panel-notice {
-  top: 54px;
-  bottom: auto;
-  background: #302d3b;
-  pointer-events: none;
 }
 .luma-panel .panel-empty {
   margin: 0;
@@ -295,9 +288,9 @@
 }
 .luma-panel .panel-options :is(select, input[type='text']) {
   padding: 6px 10px;
-  background: #26262e;
-  color: #edebf6;
-  border: 1px solid #ffffff14;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--field-border);
   border-radius: 7px;
   font-size: 13px;
   max-width: 59%;
@@ -315,10 +308,10 @@
   max-height: calc(100% - 122px);
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #52515c transparent;
-  background: #1b1b20;
+  scrollbar-color: var(--scrollbar) transparent;
+  background: var(--surface);
   flex: none;
-  color: #e4e3ec;
+  color: light-dark(#373145, #e4e3ec);
 }
 .panel-settings small {
   text-align: right;
@@ -331,7 +324,7 @@
   height: 18px;
   border-radius: 10px;
   padding: 3px;
-  background: #4d4c55;
+  background: var(--switch);
 }
 .luma-panel input[type='checkbox']::before {
   content: '';
@@ -339,10 +332,10 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #fff;
+  background: white;
 }
 .luma-panel input[type='checkbox']:checked {
-  background: #8b5cf6;
+  background: var(--accent);
 }
 .luma-panel input[type='checkbox']:checked::before {
   transform: translateX(13px);
@@ -350,7 +343,7 @@
 .panel-section h3 {
   font-size: 15px;
   font-weight: 600;
-  color: white;
+  color: var(--ink);
   margin: 4px 0;
 }
 .panel-section h3 span {
@@ -368,15 +361,15 @@
 .panel-summary {
   display: flex;
   align-items: center;
-  background: #1c1c22;
+  background: var(--surface);
   border-radius: 8px;
   padding-right: 5px;
 }
 .panel-summary:has([aria-expanded='true']) {
-  background: #292433;
+  background: light-dark(#ede8fb, #292433);
 }
 .panel-summary:hover {
-  background: #25252e;
+  background: var(--field);
 }
 .panel-summary > button:first-child {
   display: flex;
@@ -390,7 +383,7 @@
 }
 .panel-summary button:first-child svg {
   margin-left: auto;
-  color: #8d8a99;
+  color: var(--dim);
   width: 15px;
   flex: none;
 }
@@ -398,7 +391,7 @@
   transform: rotate(90deg);
 }
 .panel-term {
-  color: var(--luma-mark, #f4f3fa);
+  color: var(--luma-mark, var(--ink));
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -411,12 +404,12 @@
   padding: 9px;
 }
 .panel-forms {
-  color: #cfccdb;
+  color: light-dark(#454154, #cfccdb);
   font-size: 13px;
   padding-bottom: 4px;
 }
 .panel-forms span {
-  background: #ffffff09;
+  background: var(--soft);
   border-radius: 5px;
   padding: 2px 6px;
   overflow-wrap: anywhere;
@@ -442,16 +435,16 @@
 }
 .luma-panel button[data-retry-words],
 .panel-actions button {
-  color: var(--luma-mark, #c8c6d1);
+  color: var(--luma-mark, light-dark(#454154, #c8c6d1));
   font-size: 13px;
-  background: #ffffff0a;
+  background: var(--soft);
   border-radius: 7px;
   border: 1px solid transparent;
   padding: 5px 9px;
 }
 .luma-panel button[data-retry-words]:hover,
 .panel-actions button:hover {
-  background: #ffffff15;
+  background: var(--hover);
 }
 .luma-panel button[data-retry-words] {
   margin: 0 9px 10px;
@@ -466,7 +459,7 @@
   font-weight: 550;
 }
 [data-word-scope='video'] > h4 {
-  color: #c4a8ff;
+  color: var(--light);
 }
 [data-word-scope] > h4 span {
   font-size: 12px;
@@ -485,10 +478,10 @@
 }
 .panel-actions [data-remove] {
   margin-left: auto;
-  color: #f69da4;
+  color: var(--danger);
 }
 .panel-summary .panel-gloss {
-  color: #b4b1c2;
+  color: var(--dim);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -499,7 +492,7 @@
   max-width: 52%;
 }
 .panel-summary [data-absent] .panel-term {
-  color: #83828b;
+  color: light-dark(#716f7c, #83828b);
 }
 @container (width < 325px) {
   .luma-panel header {

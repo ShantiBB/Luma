@@ -1,4 +1,5 @@
 @import 'tailwindcss/utilities.css' source(none);
+@import './theme.css';
 @import './sidebar/sidebar.css';
 @import './sidebar/words.css';
 @import './player-settings.css';
@@ -31,6 +32,7 @@ body {
   margin: 0;
 }
 .luma-caption-frame {
+  color-scheme: dark;
   position: absolute;
   inset-inline: 0 var(--luma-panel-width, 0px);
   bottom: var(--luma-video-bottom, 0);
@@ -290,16 +292,16 @@ body {
 .luma-word:hover,
 .luma-word:focus-visible,
 .luma-word[aria-pressed='true'] {
-  background: rgb(255 255 255 / 16%);
+  background: light-dark(#201c2b16, rgb(255 255 255 / 16%));
 }
 .luma-word[aria-pressed='true'] {
   box-shadow: inset 0 -2px #a78bfa;
 }
 [data-status='learn'] {
-  --luma-mark: #ffaf63;
+  --luma-mark: light-dark(#9f4b00, #ffaf63);
 }
 [data-status='known'] {
-  --luma-mark: #92ffce;
+  --luma-mark: light-dark(#00744e, #92ffce);
 }
 .luma-word[data-status] {
   color: var(--luma-mark);
@@ -325,10 +327,10 @@ body {
   max-width: calc(100% - 12px);
   max-height: calc(100% - 8px);
   overflow: auto;
-  color: #f4f4f5;
-  background: #1c1c20;
-  border: 1px solid #44444c;
-  box-shadow: 0 12px 32px #0005;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  box-shadow: 0 12px 32px light-dark(#201c2b24, #0005);
   border-radius: 13px;
   pointer-events: auto;
   font:
@@ -365,13 +367,13 @@ body {
   font:
     500 15px/1.4 'Luma Roboto',
     sans-serif;
-  color: white;
+  color: var(--ink);
 }
 .luma-short > div:nth-child(2) {
-  color: #d6d6de;
+  color: light-dark(#484454, #d6d6de);
 }
 .luma-short > div:nth-child(3) {
-  color: #b1b1bf;
+  color: var(--dim);
 }
 .luma-short > div {
   display: -webkit-box;
@@ -385,7 +387,7 @@ body {
   list-style: decimal;
 }
 .luma-senses li::marker {
-  color: #b699ff;
+  color: var(--light);
   font-size: 13px;
 }
 .luma-credit {
@@ -401,7 +403,7 @@ body {
 .luma-bubble .luma-more {
   display: block;
   background: none;
-  color: #b699ff;
+  color: var(--light);
   border: 0;
   padding: 4px 0;
   font: inherit;
@@ -425,19 +427,22 @@ body {
     sans-serif;
   padding: 7px 4px;
   border-radius: 7px;
-  border: 1px solid #44444c;
+  border: 1px solid var(--field-border);
   background: transparent;
-  color: #e4e4e7;
+  color: var(--ink);
   cursor: pointer;
 }
-.luma-marks button::before {
+.luma-marks [data-remove] {
+  color: var(--danger);
+}
+.luma-marks button[data-status]::before {
   content: '';
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--luma-mark);
 }
-.luma-marks button:is(:hover, :focus-visible, [aria-pressed='true']) {
+.luma-marks button[data-status]:is(:hover, :focus-visible, [aria-pressed='true']) {
   border-color: var(--luma-mark);
   color: var(--luma-mark);
 }
@@ -446,18 +451,18 @@ body {
 }
 .luma-context {
   padding: 10px 0 2px;
-  border-top: 1px solid #37373d;
+  border-top: 1px solid var(--stroke);
   font-size: 13px;
 }
 .luma-bubble small {
-  color: #c3c2cd;
+  color: light-dark(#595568, #c3c2cd);
   font-size: 12px;
 }
 .luma-close {
   position: absolute;
   top: 10px;
   right: 9px;
-  color: #ceced8;
+  color: light-dark(#555265, #ceced8);
   font-size: 20px;
   line-height: 24px;
   background: transparent;
@@ -466,7 +471,7 @@ body {
   cursor: pointer;
 }
 .luma-close:hover {
-  background: #32323a;
+  background: var(--hover);
 }
 .luma-links {
   display: flex;
@@ -477,8 +482,8 @@ body {
 }
 .luma-links a {
   flex: auto;
-  background: #453466;
-  color: #f6f1ff;
+  background: light-dark(#ebe3fc, #453466);
+  color: light-dark(#53269c, #f6f1ff);
   border-radius: 6px;
   text-align: center;
   font:
@@ -490,6 +495,7 @@ body {
 }
 .luma-links a:hover {
   background: #7950dc;
+  color: white;
 }
 .luma-failure {
   font:

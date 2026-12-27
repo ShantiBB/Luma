@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fallbackFor, translationSettings, observeSettings, type Settings } from '../../library/settings'
-import { setUiLanguage, useLabels, useProviderNames, useTranslationLabels } from '../../locales'
+import { setUiLanguage, useLabels, useProviderNames, useTranslationLabels, useUiLanguage } from '../../locales'
 import {
   translators,
   wordSelection,
@@ -66,6 +66,7 @@ function TranslatorSelect<T extends WordSource>({
 }
 
 function Popup() {
+  const ru = useUiLanguage() === 'ru'
   const t = useLabels()
   const tr = useTranslationLabels()
   const [choosing, setChoosing] = useState(false)
@@ -85,6 +86,9 @@ function Popup() {
   const [error, setError] = useState(false)
   useEffect(() => observeSettings(setSettings), [])
   const uiLanguage = settings?.uiLanguage
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = settings?.uiTheme ?? 'dark'
+  }, [settings?.uiTheme])
   useLayoutEffect(() => {
     if (uiLanguage) document.documentElement.lang = setUiLanguage(uiLanguage)
   }, [uiLanguage])
@@ -139,6 +143,18 @@ function Popup() {
             <option value="en" lang="en">
               English
             </option>
+          </select>
+        </label>
+        <label>
+          {ru ? 'Тема' : 'Theme'}
+          <select
+            data-testid="ui-theme"
+            value={settings.uiTheme}
+            onChange={(e) => save({ uiTheme: e.target.value as Settings['uiTheme'] })}
+          >
+            <option value="dark">{ru ? 'Тёмная' : 'Dark'}</option>
+            <option value="light">{ru ? 'Светлая' : 'Light'}</option>
+            <option value="system">{ru ? 'Системная' : 'System'}</option>
           </select>
         </label>
         <h2>{tr.title}</h2>

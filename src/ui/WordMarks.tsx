@@ -131,7 +131,6 @@ export function WordMarks({
           <button
             disabled={saving}
             data-remove=""
-            style={{ color: '#fb7185' }}
             onClick={(event) => {
               if (event.isTrusted) void save(null)
             }}

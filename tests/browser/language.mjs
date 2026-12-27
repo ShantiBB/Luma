@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
@@ -38,6 +39,7 @@ try {
   const popup = await context.newPage()
   await popup.goto(new URL('/popup.html', worker.url()).href)
   const language = popup.getByTestId('ui-language')
+  const theme = popup.getByTestId('ui-theme')
   const panel = page.locator('.luma-panel')
   const saved = panel.locator('[data-tab="saved"]')
   const card = page.locator('[data-dictionary]')
@@ -97,6 +99,27 @@ try {
   await page.locator('[data-panel-open]').click()
   await inspectWord()
   await checkLanguage('auto')
+  const captionColor = () => current.locator('[data-word]').first().evaluate((el) => getComputedStyle(el).color)
+  const original = await captionColor()
+  async function checkTheme(scheme) {
+    for (const element of [popup.locator('html'), panel, card]) {
+      await waitForPopup(element, (el, expected) => getComputedStyle(el).colorScheme === expected, scheme)
+    }
+    assert.equal(await captionColor(), original)
+  }
+  await checkTheme('dark')
+  const dark = await card.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await theme.selectOption('light')
+  await checkTheme('light')
+  assert.notEqual(await card.evaluate((el) => getComputedStyle(el).backgroundColor), dark)
+  await theme.selectOption('system')
+  for (const colorScheme of ['dark', 'light']) {
+    await popup.emulateMedia({ colorScheme })
+    await page.emulateMedia({ colorScheme })
+    await checkTheme(colorScheme)
+  }
+  console.log('PASS  popup, sidebar and open dictionary follow the theme while captions keep their colors')
+
   await language.selectOption('ru')
   await checkLanguage('ru')
   console.log(
@@ -107,6 +130,10 @@ try {
   await page.reload()
   await inspectWord()
   await checkLanguage('ru')
+  assert.equal(await theme.inputValue(), 'system')
+  await checkTheme('light')
+  await theme.selectOption('dark')
+  await checkTheme('dark')
   await language.selectOption('en')
   await checkLanguage('en')
   console.log(

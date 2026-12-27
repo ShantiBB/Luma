@@ -1,11 +1,8 @@
+@import '../../ui/theme.css';
+
 :root {
-  color-scheme: dark;
-  --accent: #8b5cf6;
-  --light: #b699ff;
-  --dim: #ababba;
-  --stroke: #303036;
-  color: #f4f4f5;
-  background: #18181b;
+  color: var(--ink);
+  background: var(--page);
   font:
     14px/1.45 Inter,
     'Segoe UI',
@@ -22,7 +19,7 @@ body {
   max-height: 600px;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #494952 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 header,
 main,
@@ -62,7 +59,7 @@ p {
   font-size: 13px;
 }
 main {
-  background: #1c1c20;
+  background: var(--surface);
   padding-block: 12px 14px;
 }
 label {
@@ -92,7 +89,7 @@ input[type='checkbox'] {
   height: 21px;
   padding: 3px;
   border-radius: 12px;
-  background: #53535e;
+  background: var(--switch);
 }
 input[type='checkbox']::before {
   content: '';
@@ -116,9 +113,9 @@ select,
   height: 31px;
   padding-inline: 8px;
   font-size: 13px;
-  border: 1px solid #43434e;
-  background: #27272d;
-  color: #f4f4f5;
+  border: 1px solid var(--field-border);
+  background: var(--field);
+  color: var(--ink);
   border-radius: 7px;
 }
 select {
@@ -142,12 +139,12 @@ select.provider::picker(select) {
   appearance: base-select;
 }
 select.provider::picker(select) {
-  background: #27272d;
-  border: 1px solid #494952;
+  background: var(--field);
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   padding: 4px;
   margin-top: 4px;
-  color: #f4f4f5;
+  color: var(--ink);
 }
 select.provider button,
 select.provider option {
@@ -166,11 +163,11 @@ select.provider option::checkmark {
   display: none;
 }
 select.provider option:checked {
-  background: #403454;
+  background: light-dark(#ede5ff, #403454);
 }
 select.provider option:hover,
 select.provider option:focus-visible {
-  background: #494252;
+  background: light-dark(#e2d9f6, #494252);
   outline: none;
 }
 select.provider option::after {
@@ -179,11 +176,11 @@ select.provider option::after {
 select.provider option::after,
 select.provider .tier {
   margin-left: auto;
-  color: #b6b6c2;
+  color: var(--dim);
   font-size: 12px;
 }
 [role='alert'] {
-  color: #ff9a9a;
+  color: var(--danger);
 }
 hr {
   border: 0;
@@ -213,7 +210,7 @@ button {
   overflow-wrap: anywhere;
 }
 button:hover {
-  background: #27272d;
+  background: var(--field);
 }
 .provider-key {
   margin: 3px 0 7px;
@@ -249,7 +246,7 @@ button:hover {
   padding: 0 4px 0 12px;
 }
 .key-field input::placeholder {
-  color: #b5b5c5;
+  color: var(--dim);
 }
 .key-field button {
   flex: none;
@@ -258,11 +255,11 @@ button:hover {
   width: 28px;
   height: 27px;
   padding: 0;
-  color: #c9c9d4;
+  color: light-dark(#645e74, #c9c9d4);
 }
 .key-field button:hover {
-  background: #413850;
-  color: white;
+  background: light-dark(#e7dffa, #413850);
+  color: var(--ink);
 }
 .key-field svg {
   width: 16px;
@@ -280,17 +277,17 @@ button:hover {
   width: auto;
   margin-left: auto;
   padding: 4px 0;
-  color: #ffadad;
+  color: var(--danger);
   font-size: 12px;
 }
 .provider-key small {
   margin-top: 4px;
 }
 .warning {
-  color: #f0c489;
+  color: light-dark(#894908, #f0c489);
 }
 [role='status'] {
-  color: #b6e2c6;
+  color: light-dark(#106d49, #b6e2c6);
 }
 .clear-cache {
   margin-top: 12px;
@@ -307,12 +304,12 @@ button:hover {
 .test-key {
   justify-content: center;
   padding: 7px;
-  background: #29292e;
+  background: light-dark(#eeedf4, #29292e);
   font-size: 13px;
 }
 .clear-cache button:hover,
 .test-key:hover {
-  background: #37373e;
+  background: light-dark(#e2dff0, #37373e);
 }
 :disabled {
   opacity: 0.65;

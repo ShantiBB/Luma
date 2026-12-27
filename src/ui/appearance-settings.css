@@ -14,14 +14,14 @@
   text-align: left;
   font-size: 12px;
   line-height: 1.4;
-  color: #b0afbd;
+  color: var(--dim);
 }
 .appearance-sizes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #ffffff12;
+  border-bottom: 1px solid var(--line);
 }
 .luma-appearance .appearance-sizes label {
   display: grid;
@@ -34,7 +34,7 @@
   gap: 2px 6px;
 }
 .appearance-percent span {
-  color: #bca3ff;
+  color: var(--light);
   font-weight: 550;
 }
 .appearance-percent input {
@@ -42,17 +42,17 @@
   width: 100%;
   min-width: 0;
   height: 18px;
-  accent-color: #996fff;
+  accent-color: var(--accent);
 }
 .luma-appearance button[data-reset-appearance] {
   justify-content: center;
   padding: 6px;
   border-radius: 7px;
-  color: #d3c4ff;
+  color: var(--light);
   background: #8b5cf61a;
   font-size: 13px;
 }
 .luma-appearance button[data-reset-appearance]:hover {
-  color: #fff;
+  color: var(--ink);
   background: #8b5cf633;
 }

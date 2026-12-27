@@ -37,6 +37,10 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
   setupShortcuts(session, signal)
   if (adapter.capabilities.sidebar) setupPanel(session, signal)
   ui.mount()
+  ui.uiContainer.dataset.theme = session.store.getState().settings.uiTheme
+  const unsubscribe = session.store.subscribe(({ settings }, previous) => {
+    if (settings.uiTheme !== previous.settings.uiTheme) ui.uiContainer.dataset.theme = settings.uiTheme
+  })
   function resize() {
     const rect = video.getBoundingClientRect()
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0
@@ -62,6 +66,7 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
   signal.addEventListener(
     'abort',
     () => {
+      unsubscribe()
       layers.disconnect()
       observer.disconnect()
     },

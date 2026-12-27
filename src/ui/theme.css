@@ -1,0 +1,27 @@
+/* Shared by the extension pages and the container inside the player's shadow root. */
+:root,
+[data-theme] {
+  color-scheme: dark;
+  --accent: #8b5cf6;
+  --light: light-dark(#6736be, #b699ff);
+  --dim: light-dark(#635f70, #ababba);
+  --stroke: light-dark(#dfdde8, #303036);
+  --surface: light-dark(#ffffff, #1c1c20);
+  --page: light-dark(#f6f5fa, #18181b);
+  --ink: light-dark(#201c2b, #f4f4f5);
+  --field: light-dark(#f8f7fb, #27272d);
+  --field-border: light-dark(#cecbda, #43434e);
+  --switch: light-dark(#9290a2, #53535e);
+  --scrollbar: light-dark(#c5c1d1, #494952);
+  --danger: light-dark(#b32945, #ff9a9a);
+  --soft: light-dark(#201c2b0b, #ffffff0a);
+  --hover: light-dark(#201c2b16, #ffffff15);
+}
+[data-theme='light'] {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  [data-theme='system'] {
+    color-scheme: light;
+  }
+}
