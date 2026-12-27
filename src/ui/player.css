@@ -1,3 +1,149 @@
+@import 'tailwindcss/utilities.css' source(none);
+@source "./Player.tsx";
+
+/* WXT registers these faces for the lifetime of the shadow UI. */
+@font-face {
+  font-family: 'Luma Roboto';
+  src: url('@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2?inline') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Luma Roboto';
+  src: url('@fontsource-variable/roboto/files/roboto-cyrillic-wght-normal.woff2?inline') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:host {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  z-index: 20 !important;
+  display: block !important;
+}
+body {
+  margin: 0;
+}
+.luma-row {
+  --luma-accent: #8b5cf6;
+  --luma-surface: rgb(20 20 20 / 50%);
+  --luma-action: clamp(30px, 1.1875em, 48px);
+  --luma-toggle: clamp(24px, 0.75em, 32px);
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  bottom: var(--luma-bottom, 10%);
+  /* Keep the antialiasing stable over changing video frames. */
+  will-change: transform;
+  width: max-content;
+  max-width: 100%;
+  /* Match the gutters even when a track does not support replay. */
+  padding: 0.125em calc(var(--luma-action) + var(--luma-toggle));
+  color: #fff;
+  pointer-events: auto;
+  font:
+    725 var(--luma-size, 32px) / 1.625 'Luma Roboto',
+    Arial,
+    sans-serif;
+  letter-spacing: 0.02em;
+  text-align: center;
+  box-sizing: border-box;
+}
+.luma-lines {
+  min-width: 0;
+}
+[data-current],
+[data-translation] {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 1px 3px #000b,
+    0 0 8px #0009;
+}
+[data-current] {
+  color: #c4c4c4;
+}
+[data-current] > span,
+[data-translation] > * {
+  background: var(--luma-surface);
+  padding: 0.15625em 0.40625em;
+  border-radius: 0.125em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.luma-row > button,
+[data-translate] {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  width: var(--luma-action);
+  height: var(--luma-action);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 100ms ease-out,
+    color 100ms ease-out;
+}
+.luma-row:is(:hover, :has(:focus-visible)) :is([data-replay], [data-star], [data-translate]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.luma-row button:focus-visible {
+  outline: 2px solid var(--luma-accent);
+  outline-offset: 1px;
+}
+[data-replay] {
+  left: var(--luma-toggle);
+  color: rgb(144 60 160 / 55%);
+}
+[data-replay]:is(:hover, :focus-visible) {
+  color: #bd68d4;
+}
+[data-star] {
+  right: var(--luma-toggle);
+  color: rgb(231 208 112 / 55%);
+}
+[data-star]:is(:hover, :focus-visible, [aria-pressed='true']) {
+  color: #ffcb54;
+}
+[data-star]:disabled {
+  color: #ffffff59;
+  cursor: default;
+}
+[data-translate] {
+  right: 0;
+  width: var(--luma-toggle);
+  color: #ffffff94;
+}
+[data-translate]:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: white;
+}
+.luma-row svg {
+  filter: drop-shadow(0 1px 2px #0009);
+}
+.luma-error {
+  position: absolute;
+  top: 10%;
+  left: 4%;
+  background: #1c1c20ee;
+  color: #f4f4f5;
+  padding: 8px 12px;
+  font:
+    14px/1.5 'Luma Roboto',
+    Arial,
+    sans-serif;
+  border-radius: 8px;
+}
 .luma-word {
   appearance: none;
   border: none;
@@ -31,6 +177,11 @@
 }
 .luma-word[data-status] {
   color: var(--luma-mark);
+}
+@media (prefers-reduced-motion: reduce) {
+  .luma-row button {
+    transition: none;
+  }
 }
 [data-translation] {
   color: #e0e0e4;

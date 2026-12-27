@@ -1,0 +1,71 @@
+import { createRoot } from 'react-dom/client'
+import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root'
+import type { ContentScriptContext } from 'wxt/utils/content-script-context'
+import type { Session } from '../session/session'
+import type { PlatformAdapter } from '../platforms/adapter'
+import { Player } from './Player'
+import css from './player.css?inline'
+
+export async function mountPlayer(ctx: ContentScriptContext, session: Session, adapter: PlatformAdapter) {
+  const { signal } = ctx
+  const { player, video } = session.target
+  const setCaptions = adapter.captions(session.target)
+  const ui = await createShadowRootUi(ctx, {
+    name: 'luma-player',
+    css,
+    inheritStyles: true,
+    position: 'inline',
+    anchor: player,
+    isolateEvents: [
+      'click',
+      'dblclick',
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'mouseup',
+      'keydown',
+      'keyup',
+      'touchstart',
+      'touchend',
+    ],
+    onMount(container) {
+      const root = createRoot(container)
+      root.render(<Player session={session} setCaptions={setCaptions} />)
+      return root
+    },
+    onRemove(root) {
+      root?.unmount()
+      setCaptions(false)
+    },
+  })
+  if (signal.aborted) return
+  ui.mount()
+  function resize() {
+    const rect = video.getBoundingClientRect()
+    const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0
+    const height = aspect ? Math.min(rect.height, rect.width / aspect) : rect.height
+    const padding = (rect.height - height) / 2 + player.getBoundingClientRect().bottom - rect.bottom
+    ui.shadowHost.style.setProperty('--luma-size', Math.max(14, (height * 32) / 720) + 'px')
+    ui.shadowHost.style.setProperty('--luma-bottom', Math.max(0, padding + height * 0.1) + 'px')
+  }
+  const observer = new ResizeObserver(resize)
+  observer.observe(video)
+  observer.observe(player)
+  resize()
+  video.addEventListener('loadedmetadata', resize, { signal })
+  document.addEventListener('fullscreenchange', resize, { signal })
+  const layers = new MutationObserver(() => {
+    // Some players replace the contents of their container on a quality change.
+    if (player.isConnected && !ui.shadowHost.isConnected) player.append(ui.shadowHost)
+    setCaptions(!!ui.shadow.querySelector('[data-current]'))
+  })
+  layers.observe(player, { childList: true, subtree: true })
+  signal.addEventListener(
+    'abort',
+    () => {
+      layers.disconnect()
+      observer.disconnect()
+    },
+    { once: true },
+  )
+}

@@ -1,0 +1,84 @@
+import { useLayoutEffect } from 'react'
+import { useStore } from 'zustand'
+import type { Session } from '../session/session'
+import { labels as t } from '../locales'
+import { Translation } from './Translation'
+
+interface Props {
+  session: Session
+  setCaptions: (visible: boolean) => void
+}
+
+export function Player({ session, setCaptions }: Props) {
+  const { active, error, phrases, saving, language } = useStore(session.store)
+  const cue = active[0]
+  const saved = !!cue && phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)
+  const label = saved ? t.removePhrase : t.savePhrase
+  useLayoutEffect(() => {
+    // Removing a hovered line in a gap does not fire pointerleave on that line.
+    if (!cue) session.hover(null)
+    setCaptions(Boolean(cue))
+    return () => setCaptions(false)
+  }, [cue, setCaptions, session])
+
+  return (
+    <>
+      {cue && (
+        <div
+          className="luma-row flex items-center justify-center"
+          onPointerEnter={() => session.hover(cue)}
+          onPointerLeave={() => session.hover(null)}
+        >
+          {session.seekable && (
+            <button
+              data-replay=""
+              aria-label={t.repeatPhrase}
+              title={t.repeatPhrase}
+              onClick={() => session.replay(cue, 'overlay')}
+            >
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+                <circle cx="9" cy="9" r="9" />
+                <path d="M7 4.5 13 9 7 13.5Z" fill="#100b14" />
+              </svg>
+            </button>
+          )}
+          <Translation
+            key={JSON.stringify([language, ...active])}
+            session={session}
+            language={language}
+            text={active.map((row) => row.text).join('\n')}
+          />
+          <button
+            data-star=""
+            title={label}
+            aria-label={label}
+            aria-pressed={saved}
+            disabled={saving || cue.endMs === null}
+            onClick={(event) => {
+              if (event.isTrusted) void session.togglePhrase(cue)
+            }}
+          >
+            <svg
+              width="20"
+              height="20"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill={saved ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.9"
+            >
+              <path d="M12 2.4 15 8.6 22 9.6 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.6 9 8.6Z" />
+            </svg>
+          </button>
+        </div>
+      )}
+      {error && (
+        <div className="luma-error" role="status">
+          {t[error]}
+        </div>
+      )}
+    </>
+  )
+}

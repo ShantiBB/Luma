@@ -1,0 +1,96 @@
+import { defineContentScript } from 'wxt/utils/define-content-script'
+import { ContentScriptContext } from 'wxt/utils/content-script-context'
+import { kinoWatch } from '../platforms/kino-watch'
+import { createSession, type Session } from '../session/session'
+import { observeSettings, type Settings } from '../library/settings'
+import { requestPhrases } from '../library/requests'
+import { mountPlayer } from '../ui/mount'
+
+export default defineContentScript({
+  matches: ['https://kino.watch/*'],
+  main(ctx) {
+    const adapter = kinoWatch
+    let current: { session: Session; lifetime: ContentScriptContext; source: string } | undefined
+    let settings: Settings
+    let checkTimer: number | undefined
+    const mutations = new MutationObserver(check)
+
+    function stop() {
+      if (!current) return
+      current.lifetime.abort()
+      current.session.dispose()
+      current = undefined
+    }
+    function check() {
+      if (ctx.isInvalid) return
+      const target = adapter.find()
+      if (
+        current &&
+        target?.player === current.session.target.player &&
+        target.video === current.session.target.video &&
+        target.videoId === current.session.target.videoId &&
+        target.video.currentSrc === current.source
+      )
+        return
+      stop()
+      if (!target || !settings.enabled || !settings['kino.watch']) return
+      // WXT attaches UI cleanup to the context. Give each player its own lifetime
+      // so the document does not retain previous episodes or their React roots.
+      const lifetime = new ContentScriptContext('luma-player', { noScriptStartedPostMessage: true })
+      const session = createSession(adapter, target, settings)
+      current = { lifetime, session, source: target.video.currentSrc }
+      void mountPlayer(lifetime, session, adapter).catch(() => {
+        if (!lifetime.signal.aborted) {
+          stop()
+          console.warn('Luma: не удалось подключить интерфейс к плееру.')
+        }
+      })
+    }
+
+    function disconnect() {
+      mutations.disconnect()
+      clearInterval(checkTimer)
+      checkTimer = undefined
+      stop()
+    }
+    const unsubscribe = observeSettings((next) => {
+      settings = next
+      if (!next.enabled || !next['kino.watch']) return disconnect()
+      if (checkTimer === undefined) {
+        mutations.observe(document.documentElement, { subtree: true, childList: true })
+        checkTimer = window.setInterval(check, 750)
+        check()
+      } else current?.session.configure(next)
+    })
+    const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (msg, sender, reply) => {
+      if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return
+      const state = current?.session.store.getState()
+      if (msg?.type === 'luma:status' && current && state) {
+        // The popup may receive the queue notification before this tab has refreshed its store.
+        const { session } = current
+        void requestPhrases({ type: 'phrases:list', videoId: session.target.videoId })
+          .catch(() => state.phrases)
+          .then((phrases) =>
+            reply(
+              current?.session === session
+                ? { language: state.language, count: state.rows.length, phrases }
+                : null,
+            ),
+          )
+        return true
+      } else if (msg?.type === 'luma:status') {
+        reply(null)
+      } else if (msg?.type === 'luma:replay') {
+        const cue = state?.phrases.find((c) => c.startMs === msg.startMs && c.endMs === msg.endMs)
+        if (cue) current?.session.replay(cue, 'sidebar')
+        reply(Boolean(cue))
+      }
+    }
+    chrome.runtime.onMessage.addListener(onCommand)
+    ctx.onInvalidated(() => {
+      disconnect()
+      chrome.runtime.onMessage.removeListener(onCommand)
+      unsubscribe()
+    })
+  },
+})
