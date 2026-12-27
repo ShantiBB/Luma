@@ -1,6 +1,6 @@
 {
   "name": "luma",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "type": "module",
   "description": "Luma — интерактивные субтитры для Chrome",
