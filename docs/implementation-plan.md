@@ -1,5 +1,7 @@
 # Luma · План после проверки 0.10.0
 
+**Выполнены пункты 1–5.** [Результаты проверок](#результаты-проверок) и [коммиты по пунктам](#коммиты-по-пунктам) приведены ниже. Подключение следующих площадок исключено из этого этапа.
+
 Основа — [аудит](feature-audit.md), [план продукта](product.md) и [архитектура](architecture.md). Сохраняем совместимость с профилями 0.10.0, текущие переключатели сайтов и локальное хранение. Для проверки используем временные профили и тестовые данные.
 
 ## 1. Исправить семь ошибок
@@ -40,6 +42,92 @@
 - Реализовать тёмную, светлую и системную темы с общей палитрой и мгновенным обновлением. Оформление субтитров независимо от темы.
 - Проверить переключение в открытых окнах, границы размеров, перезагрузку, перетаскивание и демонстрационную фразу.
 
-## Порядок поставки
+## Результаты проверок
 
-Работа над воспроизведением, хранением данных и переводчиками идёт параллельно. Интерфейс данных опирается на согласованные операции базы. Оформление и темы подключаются независимо по мере освобождения исполнителей. Интеграция и индекс Git централизованы. Каждый законченный сценарий получает отдельный коммит с проверкой. В конце повторно выполняются сборка, проверка типов, модульные и браузерные тесты.
+Сборка Chrome MV3 и проверка типов прошли. `npm test` выполнил 212 тестов в 26 файлах. `npm run test:browser` выполнил 109 сценариев на собранном расширении.
+
+| Пункт | Что проверили |
+| --- | --- |
+| 1 | [YouTube](../tests/browser/youtube.mjs) с одновременными репликами, отключением Luma и сменой языка, [исправления и догрузку в панели](../tests/browser/sidebar.mjs), [удаление слова](../tests/browser/saved-words.mjs) и [актуальность заданий](../tests/data.test.ts) |
+| 2 | [Импорт и экспорт](../tests/backup.test.ts), свежесть записей, объединение примеров, отмену при ошибке настроек и повреждённые копии |
+| 3 | [Восстановление в другом профиле, очистку и сохранность ключей](../tests/browser/options.mjs), [защиту настроек и очереди](../tests/management.test.ts) |
+| 4 | [Приоритет показа](../tests/browser/lookahead.mjs), [переход на резерв и возврат](../tests/translation.test.ts), [критические и информационные уведомления](../tests/browser/translations.mjs) |
+| 5 | [Оформление, сброс и синхронный предпросмотр](../tests/browser/appearance.mjs), [переключение тем и языка](../tests/browser/language.mjs) |
+
+Браузерные проверки используют временные профили Chromium, локальные страницы плееров и тестовые ответы сервисов. Доступ реальных аккаунтов к переводчикам и совместимость с текущей вёрсткой сайтов требуют отдельной проверки.
+
+## Коммиты по пунктам
+
+<details>
+<summary>Показать хеши и названия коммитов от исходного состояния до обновления документации</summary>
+
+**Исходные изменения, аудит и план**
+
+```text
+ab2e83a Scope translations and saved data by site
+355540d Share caption events and player layout roots
+01a2707 Read selected YouTube JSON3 captions
+a316b9b Integrate Luma with the YouTube player
+48f4189 Document the Luma 0.10 feature audit
+4e0300f Plan five follow-ups to the Luma audit
+```
+
+**1. Плееры, карточки и корректность очереди**
+
+```text
+76579af Skip deleted translation jobs before sending
+3d19a9b Stop reading YouTube captions when disabled
+7f10037 Replace corrected kino.watch cues by ID
+cb69adc Confirm word deletion with its example count
+a7f9534 Keep lookahead stable across UI language changes
+90bfcb5 Use the saved phrase language for word cards
+f8c6a82 Keep overlapping subtitle actions on their cue
+41c8f13 Mark incomplete tracks in video vocabulary
+b097ee6 Name the saved lemma before removing a word
+d60cf03 Keep unsupported captions out of the queue
+```
+
+**2. Резервные копии**
+
+```text
+bc68872 Export and restore versioned Luma backups
+c2c2a05 Validate backup paths and bound edit dates
+```
+
+**3. Управление данными и страница настроек**
+
+```text
+89cf904 Manage stored data and cancel pending jobs
+d0cdf9d Retry missing word and phrase translations
+0a54a79 Restrict data management to extension settings
+037af04 Open full Luma settings in a Chrome tab
+b348ab9 Manage backups and data from Chrome settings
+f66de87 Keep cleanup from restarting saved translations
+```
+
+**4. Переводчики и уведомления**
+
+```text
+a34aedf Respect quota resets and pause offline requests
+8f5dace Prioritize playback over panel translations
+ea03c5a Show deduplicated playback and service notices
+1968563 Retry each translator on its own schedule
+99252e4 Show one warning when the cache fills up
+ae6591f Share popup settings and expose notice controls
+```
+
+**5. Оформление и темы**
+
+```text
+9af05d2 Add light and system themes across Luma
+41b2147 Customize subtitle text, spacing and backgrounds
+4f942c5 Share the live subtitle preview across settings
+```
+
+**Инструкция и правила продукта**
+
+```text
+2145c82 Document subtitle settings and data recovery
+```
+
+</details>
