@@ -1,0 +1,144 @@
+import { createStore } from 'zustand/vanilla'
+import { Timeline, type Cue } from '../subtitles/timeline'
+import { createPlayback } from '../playback/controller'
+import type { PlatformAdapter, PlayerTarget } from '../platforms/adapter'
+import type { Settings } from '../library/settings'
+import type { SavedPhrase } from '../library/phrases'
+import { requestPhrases } from '../library/requests'
+type ErrorCode = 'unavailable' | 'playbackFailed'
+
+type View = {
+  active: readonly Cue[]
+  rows: readonly Cue[]
+  language: string
+  error: ErrorCode | null
+  phrases: SavedPhrase[]
+  saving: boolean
+  settings: Settings
+}
+
+export function createSession(adapter: PlatformAdapter, target: PlayerTarget, settings: Settings) {
+  const { video } = target
+  const timeline = new Timeline()
+  const store = createStore<View>(() => ({
+    active: [],
+    rows: [],
+    language: '',
+    error: null,
+    phrases: [],
+    saving: true,
+    settings,
+  }))
+  const listeners = new AbortController()
+  let trackId: string | null = null
+  let pinned: Cue | null = null
+  let frame = 0
+  let ended = false
+  let notice: ReturnType<typeof setTimeout>
+
+  async function loadPhrases(cue?: Cue) {
+    if (ended || (cue && store.getState().saving)) return
+    store.setState({ saving: true })
+    const { videoId } = target
+    try {
+      const phrases = await requestPhrases(
+        cue
+          ? { type: 'phrases:toggle', videoId, language: store.getState().language, cue }
+          : { type: 'phrases:list', videoId },
+      )
+      if (!ended) store.setState({ phrases })
+    } catch {
+      showError('unavailable')
+    } finally {
+      if (!ended) store.setState({ saving: false })
+    }
+  }
+  void loadPhrases()
+  function onLibraryChange(changes: Record<string, chrome.storage.StorageChange>) {
+    if (changes.phrasesRevision) void loadPhrases()
+  }
+  chrome.storage.local.onChanged.addListener(onLibraryChange)
+
+  function showError(text: ErrorCode) {
+    if (ended) return
+    clearTimeout(notice)
+    store.setState({ error: text })
+    notice = setTimeout(() => store.setState({ error: null }), 4000)
+  }
+
+  function controller() {
+    const instance = createPlayback(
+      video,
+      (cue) => {
+        if (ended) return
+        pinned = cue
+        renderTime()
+      },
+      () => showError('playbackFailed'),
+    )
+    instance.configure(settings)
+    return instance
+  }
+  let playback = controller()
+
+  function renderTime() {
+    const next = pinned ? [pinned] : timeline.activeAt(Math.round(video.currentTime * 1000))
+    const { active } = store.getState()
+    if (active.length !== next.length || active.some((cue, i) => cue !== next[i])) {
+      store.setState({ active: next })
+    }
+  }
+
+  function tick() {
+    cancelAnimationFrame(frame)
+    if (ended) return
+    playback.sync()
+    renderTime()
+    if (!video.paused && !video.ended) frame = requestAnimationFrame(tick)
+  }
+
+  const unsubscribe = adapter.subscribe(target, (snapshot) => {
+    const id = snapshot?.trackId ?? null
+    if (id !== trackId || store.getState().language !== (snapshot?.language ?? '')) {
+      timeline.reset()
+      pinned = null
+      playback.dispose()
+      playback = controller()
+      trackId = id
+    }
+    if (snapshot) timeline.merge(snapshot.rows)
+    store.setState({ rows: timeline.cues, language: snapshot?.language ?? '' })
+    tick()
+  })
+  for (const event of ['playing', 'pause', 'seeking', 'seeked', 'timeupdate', 'loadedmetadata', 'ended']) {
+    video.addEventListener(event, tick, { signal: listeners.signal })
+  }
+  tick()
+
+  return {
+    store,
+    target,
+    togglePhrase: (cue: Cue) => loadPhrases(cue),
+    seekable: adapter.capabilities.seek,
+    hover: (cue: Cue | null) => playback.hover(cue),
+    dictionary: (open: boolean) => playback.dictionary(open),
+    replay: (cue: Cue, source: 'overlay' | 'sidebar') => {
+      if (adapter.capabilities.seek) playback.replay(cue, source)
+    },
+    configure(next: Settings) {
+      settings = next
+      store.setState({ settings: next })
+      playback.configure(next)
+    },
+    dispose() {
+      ended = true
+      chrome.storage.local.onChanged.removeListener(onLibraryChange)
+      unsubscribe()
+      listeners.abort()
+      cancelAnimationFrame(frame)
+      clearTimeout(notice)
+      playback.dispose()
+    },
+  }
+}
+export type Session = ReturnType<typeof createSession>
