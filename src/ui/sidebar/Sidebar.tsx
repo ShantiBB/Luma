@@ -15,6 +15,7 @@ import { Saved, Transcript } from './Lists'
 import { Words } from './Words'
 
 const tabs = ['subtitles', 'words', 'saved'] as const
+const noWords = new Map<string, SavedWord>()
 type Tab = (typeof tabs)[number]
 
 function ResizeHandle() {
@@ -200,10 +201,17 @@ function OpenPanel({ session, language }: { session: Session; language: string }
   const [tab, setTab] = useState<Tab>('subtitles')
   const [settings, setSettings] = useState(false)
   const [notice, setNotice] = useState<PanelNotice>()
-  const [savedWords, setWords] = useState(() => new Map<string, SavedWord>())
+  const [wordsByLanguage, setWords] = useState(() => new Map<string, Map<string, SavedWord>>())
+  const savedWords = wordsByLanguage.get(language) ?? noWords
   const [translating, setTranslating] = useState(false)
   const revision = useStore(session.store, (state) => state.wordMarksRevision)
   const phrases = useStore(session.store, (state) => state.phrases)
+  const savedPhrases = tab === 'saved' ? phrases : undefined
+  const languages = useMemo(() => {
+    const sources = new Set([language])
+    for (const phrase of savedPhrases ?? []) sources.add(phrase.language)
+    return [...sources]
+  }, [language, savedPhrases])
   const savedLines = useMemo(() => new Set(phrases.map(interval)), [phrases])
   const [item, select] = useState<PanelSelection>()
   const hover = useRef<number | undefined>(undefined)
@@ -223,11 +231,15 @@ function OpenPanel({ session, language }: { session: Session; language: string }
   }, [item, savedWords, close])
   useEffect(() => {
     let current = true
-    readSavedWords(language)
-      .then(({ words, translating }) => {
+    Promise.all(languages.map(readSavedWords))
+      .then((results) => {
         if (!current) return
-        setWords(new Map(words.map((entry) => [entry.word, entry])))
-        setTranslating(translating)
+        const byLanguage = new Map<string, Map<string, SavedWord>>()
+        results.forEach(({ words }, i) => {
+          byLanguage.set(languages[i]!, new Map(words.map((entry) => [entry.word, entry])))
+        })
+        setWords(byLanguage)
+        setTranslating(results[0]!.translating)
       })
       .catch(() => {
         if (current) notify('unavailable')
@@ -235,7 +247,7 @@ function OpenPanel({ session, language }: { session: Session; language: string }
     return () => {
       current = false
     }
-  }, [language, revision, notify])
+  }, [languages, revision, notify])
   useEffect(
     () => () => {
       clearTimeout(hover.current)
@@ -270,8 +282,8 @@ function OpenPanel({ session, language }: { session: Session; language: string }
     [close, notify],
   )
   const context = useMemo(
-    () => ({ session, language, savedWords, savedLines, inspect, copy, notify, translating }),
-    [session, language, savedWords, savedLines, inspect, copy, notify, translating],
+    () => ({ session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, notify, translating }),
+    [session, language, savedWords, wordsByLanguage, savedLines, inspect, copy, notify, translating],
   )
   return (
     <Panel.Provider value={context}>
@@ -329,7 +341,7 @@ function OpenPanel({ session, language }: { session: Session; language: string }
         {item && (
           <WordBubble
             session={session}
-            language={language}
+            language={item.language ?? language}
             item={item}
             close={close}
             cue={item.cue}
@@ -345,7 +357,7 @@ function OpenPanel({ session, language }: { session: Session; language: string }
                 .join(' · ')
             }
             exampleTranslation={item.line}
-            status={savedWords.get(lemma(item.word))?.status}
+            status={wordsByLanguage.get(item.language ?? language)?.get(lemma(item.word))?.status}
           />
         )}
       </aside>

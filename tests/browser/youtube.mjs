@@ -249,6 +249,24 @@ try {
   await next.waitFor({ state: 'hidden' })
   await switchLanguage('ru')
   await cue.filter({ hasText: 'Другая дорожка.' }).waitFor()
+  await worker.evaluate(() => {
+    self.marked = []
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message.type === 'marks:set') self.marked.push(message)
+    })
+  })
+  await page.locator('luma-player [data-panel-open]').click()
+  await panel.locator('[data-tab="saved"]').click()
+  const savedWord = panel.locator('[data-panel-word]').filter({ hasText: 'First' })
+  await savedWord.click()
+  const card = page.locator('luma-player [data-dictionary]')
+  await card.locator('[data-status="learn"]').click()
+  await card.locator('[data-status="learn"][aria-pressed=true]').waitFor()
+  assert.equal(await worker.evaluate(() => self.marked.at(-1).language), 'en')
+  assert.equal(await savedWord.getAttribute('data-status'), 'learn')
+  await page.keyboard.press('Escape')
+  await panel.locator('[data-panel-close]').click()
+  console.log('PASS  words from English favorites keep their language on a Russian track')
   await page.evaluate(() => {
     track.languageCode = 'en'
   })

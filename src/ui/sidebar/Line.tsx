@@ -15,6 +15,7 @@ export function interval(cue: Cue) {
 
 export type PanelSelection = Selection & {
   cue: Cue
+  language?: string
   line?: string
   frequency?: { count: number; rank?: number | null }
 }
@@ -23,6 +24,7 @@ export interface PanelContext {
   session: Session
   language: string
   savedWords: Map<string, SavedWord>
+  wordsByLanguage: Map<string, Map<string, SavedWord>>
   translating: boolean
   savedLines: Set<string>
   inspect: (item?: PanelSelection) => void
@@ -120,6 +122,7 @@ function LineTranslation({ cue, exampleFor }: { cue: Cue; exampleFor?: string })
 
 type LineProps = {
   cue: Cue
+  language?: string
   current?: boolean
   highlight?: string
   translation?: string | null
@@ -128,6 +131,7 @@ type LineProps = {
 }
 export const Line = memo(function Line({
   cue,
+  language,
   current,
   highlight,
   translation,
@@ -136,7 +140,9 @@ export const Line = memo(function Line({
 }: LineProps) {
   const p = usePanelText()
   const labels = useLabels()
-  const { session, savedWords, savedLines, inspect, copy } = useContext(Panel)
+  const panel = useContext(Panel)
+  const { session, savedLines, inspect, copy } = panel
+  const savedWords = panel.wordsByLanguage.get(language ?? panel.language)
   const dual = useStore(session.store, (state) => state.settings.dualSubtitles)
   const saving = useStore(session.store, (state) => state.saving)
   const saved = savedLines.has(interval(cue))
@@ -144,7 +150,7 @@ export const Line = memo(function Line({
   function select(anchor: HTMLElement, expanded: boolean) {
     const line = anchor.closest('.panel-copy')?.querySelector<HTMLElement>('[data-line-translation]')
       ?.dataset.lineTranslation
-    inspect({ anchor, word: anchor.textContent!, expanded, cue, line: line ?? translation ?? undefined })
+    inspect({ anchor, word: anchor.textContent!, expanded, cue, language, line: line ?? translation ?? undefined })
   }
   return (
     <div className="panel-line" data-current-line={current || undefined}>
@@ -175,7 +181,7 @@ export const Line = memo(function Line({
               key={i}
               className="luma-word"
               data-panel-word=""
-              data-status={savedWords.get(base)?.status}
+              data-status={savedWords?.get(base)?.status}
               data-match={base === highlight || undefined}
               onClick={(e) => {
                 if (e.isTrusted && e.detail < 2) select(e.currentTarget, true)
