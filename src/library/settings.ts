@@ -8,9 +8,34 @@ export const defaultShortcuts = {
   panelHotkey: 'Alt+L',
 }
 
+export const subtitleFonts = ['Roboto', 'Arial', 'Verdana', 'Georgia', 'Courier New'] as const
+export const subtitleBackgrounds = ['line', 'block', 'none'] as const
+export const appearanceRanges = {
+  subtitleSize: [12, 96],
+  translationSize: [10, 96],
+  subtitleWeight: [100, 900],
+  translationWeight: [100, 900],
+  subtitleRadius: [0, 32],
+  subtitleLineGap: [0, 48],
+  subtitleBottom: [0, 90],
+  subtitleOpacity: [0, 100],
+} as const
+
 export const appearanceDefaults = {
+  subtitleFont: 'Roboto' as (typeof subtitleFonts)[number],
   subtitleSize: 32,
   translationSize: 24,
+  subtitleWeight: 725,
+  translationWeight: 600,
+  subtitleColor: '#ffffff',
+  translationColor: '#e0e0e4',
+  learnColor: '#ffaf63',
+  knownColor: '#92ffce',
+  subtitleBackground: 'line' as (typeof subtitleBackgrounds)[number],
+  subtitleBackgroundColor: '#141414',
+  subtitleRadius: 4,
+  subtitleLineGap: 4,
+  subtitleShadow: true,
   subtitleAutoScale: true,
   subtitleLocked: true,
   subtitleBottom: 10,

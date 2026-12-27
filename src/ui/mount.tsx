@@ -46,7 +46,7 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0
     const height = aspect ? Math.min(rect.height, rect.width / aspect) : rect.height
     const padding = (rect.height - height) / 2 + layoutRoot.getBoundingClientRect().bottom - rect.bottom
-    ui.shadowHost.style.setProperty('--luma-scale-unit', Math.max(14 / 32, height / 720) + 'px')
+    ui.shadowHost.style.setProperty('--luma-scale-unit', height / 720 + 'px')
     ui.shadowHost.style.setProperty('--luma-video-height', height + 'px')
     ui.shadowHost.style.setProperty('--luma-video-bottom', Math.max(0, padding) + 'px')
   }

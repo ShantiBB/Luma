@@ -1,9 +1,42 @@
 import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import type { Settings } from '../library/settings'
+import { appearanceRanges, type Settings } from '../library/settings'
 import type { Session } from '../session/session'
 import type { Cue } from '../subtitles/timeline'
 import { changeSettings } from './sidebar/layout'
 import { usePanelText } from './sidebar/labels'
+import { splitWords } from '../vocabulary/words'
+
+const fonts: Record<Settings['subtitleFont'], string> = {
+  Roboto: '"Luma Roboto", Arial, sans-serif',
+  Arial: 'Arial, sans-serif',
+  Verdana: 'Verdana, sans-serif',
+  Georgia: 'Georgia, serif',
+  'Courier New': '"Courier New", monospace',
+}
+
+function captionStyle(settings: Settings) {
+  const pixels = (value: number) =>
+    settings.subtitleAutoScale ? 'calc(var(--luma-scale-unit, 1px) * ' + value + ')' : value + 'px'
+  return {
+    '--luma-font': fonts[settings.subtitleFont],
+    '--luma-size': pixels(settings.subtitleSize),
+    '--luma-translation-size': pixels(settings.translationSize),
+    '--luma-weight': settings.subtitleWeight,
+    '--luma-translation-weight': settings.translationWeight,
+    '--luma-color': settings.subtitleColor,
+    '--luma-translation-color': settings.translationColor,
+    '--luma-learn': settings.learnColor,
+    '--luma-known': settings.knownColor,
+    '--luma-bottom': settings.subtitleBottom + '%',
+    '--luma-surface': `rgb(from ${settings.subtitleBackgroundColor} r g b / ${settings.subtitleOpacity}%)`,
+    '--luma-radius': pixels(settings.subtitleRadius),
+    '--luma-gap': pixels(settings.subtitleLineGap),
+    '--luma-pad-x': pixels(13),
+    '--luma-pad-y': pixels(5),
+    '--luma-translation-pad-y': pixels(4),
+    '--luma-shadow': settings.subtitleShadow ? '0 1px 3px #000b, 0 0 8px #0009' : 'none',
+  } as CSSProperties
+}
 
 type Drag = {
   mode: 'move' | 'resize'
@@ -20,14 +53,17 @@ function dragValues(start: Drag, event: PointerEvent) {
   const up = start.y - event.clientY
   if (start.mode === 'move') {
     const bottom = start.bottom + (up * 100) / start.videoHeight
-    return { subtitleBottom: Math.max(0, Math.min(90, Math.round(bottom))) }
+    const [min, max] = appearanceRanges.subtitleBottom
+    return { subtitleBottom: Math.max(min, Math.min(max, Math.round(bottom))) }
   }
   // The upper-right corner scales around the fixed bottom centre.
   const outward = event.clientX - start.x + up
+  const [min, max] = appearanceRanges.subtitleSize
+  const [minTranslation, maxTranslation] = appearanceRanges.translationSize
   const factor = Math.max(
-    12 / start.size,
-    10 / start.translation,
-    Math.min(96 / start.size, 96 / start.translation, 1 + outward / start.resizeSpan),
+    min / start.size,
+    minTranslation / start.translation,
+    Math.min(max / start.size, maxTranslation / start.translation, 1 + outward / start.resizeSpan),
   )
   return {
     subtitleSize: Math.round(start.size * factor),
@@ -92,18 +128,14 @@ export function CaptionFrame({ session, settings, active, preview, children }: P
   }
 
   const appearance = draft && editable ? { ...settings, ...draft } : settings
-  const pixels = (value: number) =>
-    settings.subtitleAutoScale ? 'calc(var(--luma-scale-unit, 1px) * ' + value + ')' : value + 'px'
-  const style = {
-    '--luma-size': pixels(appearance.subtitleSize),
-    '--luma-translation-size': pixels(appearance.translationSize),
-    '--luma-bottom': appearance.subtitleBottom + '%',
-    '--luma-opacity': settings.subtitleOpacity + '%',
-  } as CSSProperties
-
   return (
-    <div ref={frame} className="luma-caption-frame" style={style}>
-      <div ref={row} className="luma-caption-stack" onPointerLeave={() => session.hover(null)}>
+    <div ref={frame} className="luma-caption-frame" style={captionStyle(appearance)}>
+      <div
+        ref={row}
+        className="luma-caption-stack"
+        data-background={settings.subtitleBackground}
+        onPointerLeave={() => session.hover(null)}
+      >
         {(active.length ? active : [undefined]).map((cue, index) => (
           <div
             key={cue ? JSON.stringify(cue) : 'preview'}
@@ -118,7 +150,13 @@ export function CaptionFrame({ session, settings, active, preview, children }: P
             ) : (
               <div className="luma-lines" data-preview="">
                 <div data-current="">
-                  <span>{p.sample}</span>
+                  <span>
+                    {splitWords(p.sample).map((token, i) =>
+                      i === 5 || i === 11 ? (
+                        <span key={i} data-status={i === 5 ? 'learn' : 'known'}>{token}</span>
+                      ) : token,
+                    )}
+                  </span>
                 </div>
                 {settings.dualSubtitles && (
                   <div data-translation="">

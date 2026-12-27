@@ -49,7 +49,12 @@ try {
   const page = await context.newPage()
   const row = page.locator('.luma-row')
   const panel = page.locator('.luma-panel')
-  const setting = (key) => panel.locator(`input[data-setting="${key}"]`)
+  const setting = (key) => panel.locator(`[data-setting="${key}"]`)
+  const reset = (key) => panel.locator(`[data-reset-setting="${key}"]`)
+  const original = row.locator('[data-current] > span')
+  const translated = row.locator('[data-translation] > span')
+  const style = (locator, prop, value) =>
+    waitForPopup(locator, (el, [key, expected]) => getComputedStyle(el)[key] === expected, [prop, value])
   const lock = setting('subtitleLocked')
   const bottom = setting('subtitleBottom')
   const move = row.locator('[data-subtitle-move]')
@@ -88,10 +93,20 @@ try {
   await page.goto(url)
   await row.getByText('Готов идти?', { exact: true }).waitFor()
   await checkText(32, 24, 0.5)
-  await page.locator('#player, media-provider, #player video').evaluateAll((elements) => {
-    for (const element of elements) element.style.height = '540px'
-  })
-  await checkText(24, 18, 0.5)
+  await style(original, 'borderRadius', '4px')
+  await style(original, 'paddingLeft', '13px')
+  for (const height of [1080, 240, 540]) {
+    await page.locator('#player, media-provider, #player video').evaluateAll((elements, value) => {
+      for (const element of elements) {
+        element.style.height = value + 'px'
+        element.style.width = Math.max(1280, value * 16 / 9) + 'px'
+      }
+    }, height)
+    await checkText((32 * height) / 720, (24 * height) / 720, 0.5)
+  }
+  await style(original, 'borderRadius', '3px')
+  await style(original, 'paddingLeft', '9.75px')
+  await style(row.locator('.luma-lines'), 'rowGap', '3px')
   console.log('PASS  both subtitle lines scale with the media and have matching half-opacity backgrounds')
 
   await page.keyboard.press('Alt+l')
@@ -102,8 +117,81 @@ try {
   assert.ok(await bottom.isEnabled())
   assert.equal(await bottom.inputValue(), '10')
   await setting('subtitleAutoScale').click()
+  await checkText(32, 24, 0.5)
   assert.equal(await setting('subtitleSize').inputValue(), '32')
   assert.equal(await setting('translationSize').inputValue(), '24')
+  const keys = await panel.locator('[data-appearance] [data-setting]').evaluateAll((fields) =>
+    fields.map((el) => el.dataset.setting),
+  )
+  for (const key of keys) assert.equal(await reset(key).count(), 1)
+  for (const [key, min] of [['subtitleSize', 12], ['translationSize', 10]]) {
+    for (const [value, expected] of [['3', min], ['120', 96]]) {
+      await setting(key).fill(value)
+      await setting(key).blur()
+      await waitForPopup(setting(key), (el, target) => el.valueAsNumber === target, expected)
+    }
+    await reset(key).click()
+  }
+  await checkText(32, 24, 0.5)
+  await setting('subtitleFont').press('g')
+  await style(original, 'fontFamily', 'Georgia, serif')
+  await reset('subtitleFont').click()
+  await setting('subtitleWeight').fill('512')
+  await setting('translationWeight').fill('823')
+  await setting('subtitleRadius').fill('14')
+  await setting('subtitleLineGap').fill('18')
+  await setting('subtitleShadow').click()
+  await style(original, 'fontWeight', '512')
+  await style(translated, 'fontWeight', '823')
+  await style(original, 'borderRadius', '14px')
+  await style(translated, 'textShadow', 'none')
+  await style(row.locator('.luma-lines'), 'rowGap', '18px')
+  await worker.evaluate(() =>
+    chrome.storage.local.set({
+      uiTheme: 'light',
+      subtitleColor: '#aa1100',
+      translationColor: '#11cc22',
+      subtitleBackgroundColor: '#102040',
+      pause: 'now',
+      resumeMs: 0,
+    }),
+  )
+  await style(panel, 'colorScheme', 'light')
+  await style(row.locator('[data-word]').first(), 'color', 'rgb(170, 17, 0)')
+  await style(translated, 'color', 'rgb(17, 204, 34)')
+  await reset('subtitleColor').click()
+  await style(original, 'color', 'rgb(255, 255, 255)')
+  await style(translated, 'color', 'rgb(17, 204, 34)')
+  console.log('PASS  size bounds, type, colors, shadow, line spacing and independent resets')
+
+  const stack = page.locator('.luma-caption-stack')
+  for (const mode of ['block', 'none', 'line']) {
+    await setting('subtitleBackground').press(mode === 'line' ? 'Home' : 'ArrowDown')
+    await waitForPopup(stack, (el, target) => el.dataset.background === target, mode)
+    const backgrounds = await stack.evaluate((el) => {
+      const painted = (style) => style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+      return [
+        painted(getComputedStyle(el, '::before')),
+        painted(getComputedStyle(el.querySelector('[data-current] > span'))),
+        painted(getComputedStyle(el.querySelector('[data-translation] > span'))),
+      ]
+    })
+    assert.deepEqual(backgrounds, [mode === 'block', mode === 'line', mode === 'line'])
+    const top = await original.boundingBox()
+    const lower = await translated.boundingBox()
+    assert.ok(top.x < lower.x)
+    await page.evaluate(() => video.play())
+    // Both the gap and the transparent side next to the shorter line keep the same pause.
+    await page.mouse.move(top.x + 2, (top.y + top.height + lower.y) / 2)
+    await page.waitForFunction(() => video.paused)
+    await page.mouse.move(top.x + 2, lower.y + lower.height / 2)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    assert.ok(await page.evaluate(() => video.paused))
+    await page.mouse.move(10, 10)
+    await page.waitForFunction(() => !video.paused)
+    await page.evaluate(() => video.pause())
+  }
+  console.log('PASS  smart pause includes the gap and transparent sides in all three background modes')
   const opacity = setting('subtitleOpacity')
   // Use real range key events, allowing storage to update the controlled value between presses.
   for (const value of [40, 30, 29, 28, 27, 26, 25]) {
@@ -179,6 +267,23 @@ try {
   await panel.locator('details[data-appearance] > summary').click()
   await panel.locator('[data-reset-appearance]').click()
   await checkText(32, 24, 0.5)
+  await style(panel, 'colorScheme', 'light')
+  await style(original, 'fontWeight', '725')
+  await style(translated, 'fontWeight', '600')
+  await style(translated, 'color', 'rgb(224, 224, 228)')
+  assert.equal(await panel.locator('[data-reset-setting]:enabled').count(), 0)
+  await worker.evaluate(() => chrome.storage.local.set({ learnColor: '#ffa000', knownColor: '#22ffcc' }))
+  await page.evaluate(() => {
+    video.currentTime = 11.5
+  })
+  await row.locator('[data-preview] [data-translation]').waitFor()
+  await style(row.locator('[data-preview] [data-status="learn"]'), 'color', 'rgb(255, 160, 0)')
+  await style(row.locator('[data-preview] [data-status="known"]'), 'color', 'rgb(34, 255, 204)')
+  await page.evaluate(() => {
+    video.currentTime = 3
+  })
+  await row.locator('[data-current] [data-word]').first().waitFor()
+  assert.equal(await row.locator('[data-preview]').count(), 0)
   await page.evaluate(() => {
     video.currentTime = 11.5
   })

@@ -1,36 +1,60 @@
 .luma-appearance {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding-block: 4px 8px;
+  gap: 7px;
+  padding-block: 4px 12px;
   font-variant-numeric: tabular-nums;
 }
+.luma-appearance h4 {
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.appearance-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  gap: 6px;
+  align-items: center;
+}
 .luma-appearance label {
-  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
   cursor: pointer;
 }
 .luma-appearance small {
-  margin-top: -6px;
+  margin: -4px 30px 2px 0;
   text-align: left;
   font-size: 12px;
   line-height: 1.4;
   color: var(--dim);
 }
-.appearance-sizes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+.luma-appearance .setting-number {
+  flex: 0 0 86px;
+  min-width: 0;
 }
-.luma-appearance .appearance-sizes label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
+.luma-appearance input[type='checkbox'] {
+  flex: none;
+}
+.luma-appearance select[data-setting='subtitleFont'] {
+  width: 140px;
+  min-width: 0;
+}
+.panel-settings .luma-appearance select[data-setting='subtitleBackground'] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 .luma-appearance label.appearance-percent {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 6px;
 }
 .appearance-percent span {
@@ -44,15 +68,57 @@
   height: 18px;
   accent-color: var(--accent);
 }
+.appearance-swatch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.appearance-swatch input[type='color'] {
+  width: 36px;
+  height: 23px;
+  padding: 2px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field);
+}
+.appearance-swatch input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.appearance-swatch input::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+.luma-appearance button[data-reset-setting] {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--light);
+}
+.luma-appearance button[data-reset-setting]:disabled {
+  color: var(--dim);
+  opacity: 0.36;
+  cursor: default;
+}
 .luma-appearance button[data-reset-appearance] {
   justify-content: center;
-  padding: 6px;
+  text-align: center;
+  padding: 8px;
+  margin-top: 4px;
   border-radius: 7px;
   color: var(--light);
   background: #8b5cf61a;
   font-size: 13px;
+  font-weight: 550;
 }
-.luma-appearance button[data-reset-appearance]:hover {
+.luma-appearance button:enabled:hover {
   color: var(--ink);
   background: #8b5cf633;
 }

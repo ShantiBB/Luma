@@ -50,16 +50,7 @@ body {
   flex: 0 1 max(var(--luma-bottom, 10%), var(--luma-controls-clearance, 0px) - var(--luma-video-bottom, 0px));
 }
 .luma-caption-stack {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  width: max-content;
-  max-width: 100%;
-}
-.luma-row {
   --luma-accent: #8b5cf6;
-  --luma-surface: rgb(20 20 20 / var(--luma-opacity, 50%));
   /* The layout reserves symmetric gutters so that the text stays centered. */
   --luma-control-size: calc(1em * 2 / 3);
   --luma-action: max(30px, 2.375 * var(--luma-control-size));
@@ -70,24 +61,41 @@ body {
   --luma-replay-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-replay-size)) / 2);
   --luma-star-edge: calc(var(--luma-toggle) + (var(--luma-action) - var(--luma-star-size)) / 2);
   --luma-translate-edge: calc((var(--luma-toggle) - var(--luma-translate-size)) / 2);
+  --luma-gutter: calc(var(--luma-action) + var(--luma-toggle));
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: max-content;
+  max-width: 100%;
+  font: var(--luma-weight) var(--luma-size) / 1.25 var(--luma-font);
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+.luma-caption-stack[data-background='block']::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--luma-gutter);
+  background: var(--luma-surface);
+  border-radius: var(--luma-radius);
+}
+.luma-row {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
   isolation: isolate;
-  width: max-content;
-  max-width: 100%;
-  padding: 0.125em calc(var(--luma-action) + var(--luma-toggle));
-  color: #fff;
+  padding: calc(var(--luma-gap) / 2) var(--luma-gutter);
+  color: var(--luma-color);
   pointer-events: none;
-  font:
-    725 var(--luma-size, 32px) / 1.625 'Luma Roboto',
-    Arial,
-    sans-serif;
-  letter-spacing: 0.02em;
-  text-align: center;
   box-sizing: border-box;
+}
+.luma-row:first-child {
+  padding-top: var(--luma-pad-y);
+}
+.luma-row:last-child {
+  padding-bottom: var(--luma-pad-y);
 }
 /* Keep one continuous hover area between the outer icons, without catching
    the pointer in the empty gutters or clipping keyboard focus outlines. */
@@ -99,18 +107,23 @@ body {
   pointer-events: auto;
 }
 .luma-row:not(:has([data-replay]))::before {
-  left: calc(var(--luma-action) + var(--luma-toggle));
+  left: var(--luma-gutter);
 }
 .luma-row:not(:has([data-translate]))::before {
   right: var(--luma-star-edge);
 }
 .luma-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--luma-gap);
   min-width: 0;
   pointer-events: auto;
 }
+.luma-caption-stack:has(.luma-handles) {
+  margin-top: 10px;
+}
 .luma-row:has(.luma-handles) {
   pointer-events: auto;
-  margin-top: 10px;
 }
 .luma-handles {
   position: absolute;
@@ -169,29 +182,27 @@ body {
   pointer-events: none;
   filter: drop-shadow(0 1px 2px #000b);
 }
-.luma-lines[data-preview] [data-current] {
-  color: white;
-}
 [data-current],
 [data-translation] {
   /* Stabilize text rendering without rounding the entire row's hit area. */
   will-change: transform;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  text-shadow:
-    0 1px 3px #000b,
-    0 0 8px #0009;
-}
-[data-current] {
-  color: #c4c4c4;
+  text-shadow: var(--luma-shadow);
+  /* Include the same gap in wrapped lines, removing the half-gaps at the outer edges. */
+  line-height: calc(1.25em + var(--luma-pad-y) * 2 + var(--luma-gap));
+  margin-block: calc(var(--luma-gap) / -2);
 }
 [data-current] > span,
 [data-translation] > * {
-  background: var(--luma-surface);
-  padding: 0.15625em 0.40625em;
-  border-radius: 0.125em;
+  padding: var(--luma-pad-y) var(--luma-pad-x);
+  border-radius: var(--luma-radius);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+[data-background='line'] [data-current] > span,
+[data-background='line'] [data-translation] > * {
+  background: var(--luma-surface);
 }
 .luma-row > button,
 [data-translate] {
@@ -269,7 +280,7 @@ body {
   font: inherit;
   line-height: 1.25;
   letter-spacing: inherit;
-  color: #fff;
+  color: inherit;
   text-shadow: inherit;
   background: none;
   cursor: pointer;
@@ -291,7 +302,14 @@ body {
 [data-status='known'] {
   --luma-mark: light-dark(#00744e, #92ffce);
 }
-.luma-word[data-status] {
+.luma-lines [data-status='learn'] {
+  --luma-mark: var(--luma-learn);
+}
+.luma-lines [data-status='known'] {
+  --luma-mark: var(--luma-known);
+}
+.luma-word[data-status],
+.luma-lines [data-status] {
   color: var(--luma-mark);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -300,10 +318,10 @@ body {
   }
 }
 [data-translation] {
-  color: #e0e0e4;
-  font-weight: 600;
+  --luma-pad-y: var(--luma-translation-pad-y);
+  color: var(--luma-translation-color);
+  font-weight: var(--luma-translation-weight);
   font-size: var(--luma-translation-size, 0.75em);
-  margin-top: 0.12em;
 }
 .luma-loading {
   opacity: 0.7;

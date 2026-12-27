@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import type { Settings } from '../library/settings'
+import type { appearanceRanges, Settings } from '../library/settings'
 
 type Props = {
   settings: Settings
   save: (patch: Partial<Settings>) => void
-  name: 'subtitleSize' | 'translationSize' | 'hoverDelayMs' | 'resumeMs'
+  name: keyof typeof appearanceRanges | 'hoverDelayMs' | 'resumeMs'
   label: string
   unit: string
   min: number

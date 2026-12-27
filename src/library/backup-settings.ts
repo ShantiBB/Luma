@@ -1,10 +1,11 @@
 import { translators, wordSources } from '../translation/model'
-import { defaults, type Settings } from './settings'
+import { appearanceRanges, defaults, subtitleBackgrounds, subtitleFonts, type Settings } from './settings'
 
 type PortableKey = Exclude<keyof Settings, 'translationRevision'>
 type Rule = (value: unknown) => boolean
 
 const flag: Rule = (value) => typeof value === 'boolean'
+const color: Rule = (value) => typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)
 const integer = (min: number, max: number): Rule =>
   (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 const choice = (...choices: string[]): Rule =>
@@ -29,12 +30,24 @@ const rules: Record<PortableKey, Rule> = {
   repeatHotkey: shortcut,
   nextHotkey: shortcut,
   panelHotkey: shortcut,
-  subtitleSize: integer(12, 96),
-  translationSize: integer(10, 96),
+  subtitleFont: choice(...subtitleFonts),
+  subtitleSize: integer(...appearanceRanges.subtitleSize),
+  translationSize: integer(...appearanceRanges.translationSize),
+  subtitleWeight: integer(...appearanceRanges.subtitleWeight),
+  translationWeight: integer(...appearanceRanges.translationWeight),
+  subtitleColor: color,
+  translationColor: color,
+  learnColor: color,
+  knownColor: color,
+  subtitleBackground: choice(...subtitleBackgrounds),
+  subtitleBackgroundColor: color,
+  subtitleRadius: integer(...appearanceRanges.subtitleRadius),
+  subtitleLineGap: integer(...appearanceRanges.subtitleLineGap),
+  subtitleShadow: flag,
   subtitleAutoScale: flag,
   subtitleLocked: flag,
-  subtitleBottom: integer(0, 90),
-  subtitleOpacity: integer(0, 100),
+  subtitleBottom: integer(...appearanceRanges.subtitleBottom),
+  subtitleOpacity: integer(...appearanceRanges.subtitleOpacity),
   pause: choice('end', 'now', 'off'),
   pauseAfterReplay: flag,
   resumeMs: integer(0, 5000),
