@@ -1,6 +1,12 @@
 export type RawCue = { startTime: number; endTime: number | null; text: string }
 export type Cue = { startMs: number; endMs: number | null; text: string }
 
+type Frame = {
+  active: readonly Cue[]
+  previous: number | undefined
+  next: number | undefined
+}
+
 const entities: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -35,7 +41,7 @@ export class Timeline {
   private rows: Cue[] = []
   private readonly seen = new Set<string>()
   private latestEnds: number[] = []
-  private cached?: { from: number; until: number; active: Cue[] }
+  private cached?: Frame & { from: number; until: number }
 
   get cues(): readonly Cue[] {
     return this.rows
@@ -74,33 +80,49 @@ export class Timeline {
   }
 
   activeAt(positionMs: number): readonly Cue[] {
+    return this.at(positionMs).active
+  }
+
+  at(positionMs: number): Frame {
     if (this.cached && this.cached.from <= positionMs && positionMs < this.cached.until) {
-      return this.cached.active
+      return this.cached
     }
 
+    const future = firstAfter(this.rows.length, (i) => this.rows[i]!.startMs, positionMs)
+    const next = this.rows[future]?.startMs
     // Search prefix maxima so that long cues survive shorter, nested cues.
-    let lo = 0
-    let hi = this.rows.length
-    while (lo < hi) {
-      const mid = Math.floor((lo + hi) / 2)
-      if (this.latestEnds[mid]! <= positionMs) lo = mid + 1
-      else hi = mid
-    }
-
+    const first = firstAfter(future, (i) => this.latestEnds[i]!, positionMs)
     const active: Cue[] = []
-    let until = Infinity
-    for (let i = lo; i < this.rows.length; i++) {
+    let until = next ?? Infinity
+    for (let i = first; i < future; i++) {
       const cue = this.rows[i]!
-      if (cue.startMs > positionMs) {
-        until = Math.min(until, cue.startMs)
-        break
-      }
       if (cue.endMs !== null && positionMs < cue.endMs) {
         active.push(cue)
         until = Math.min(until, cue.endMs)
       }
     }
-    this.cached = { from: positionMs, until, active }
-    return active
+
+    // Simultaneous speakers share one stop. In silence, keep the last start.
+    let previousIndex = future - 1
+    const current = this.rows[previousIndex]?.startMs
+    if (current !== undefined && (current === positionMs || current === active.at(-1)?.startMs)) {
+      while (this.rows[previousIndex]?.startMs === current) previousIndex--
+      // A cue without an end is seekable but has no display interval.
+      if (current !== active.at(-1)?.startMs) until = Math.min(until, current + 1)
+    }
+    const previous = this.rows[previousIndex]?.startMs
+    this.cached = { from: positionMs, until, active, previous, next }
+    return this.cached
   }
+}
+
+function firstAfter(length: number, timeAt: (i: number) => number, position: number) {
+  let lo = 0
+  let hi = length
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (timeAt(mid) <= position) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }

@@ -58,6 +58,42 @@ describe('Timeline', () => {
     expect(track.activeAt(2000)).toEqual(current)
   })
 
+  it('steps between distinct starts and selects the nearest phrase on each side of a gap', () => {
+    const track = new Timeline()
+    const steps = (ms: number) => {
+      const { previous, next } = track.at(ms)
+      return [previous, next]
+    }
+    expect(steps(0)).toEqual([undefined, undefined])
+    track.merge([
+      { startTime: 1, endTime: 2, text: 'First' },
+      { startTime: 4, endTime: 6, text: 'Two' },
+      { startTime: 4, endTime: 5, text: 'Together' },
+      { startTime: 5, endTime: 7, text: 'Last' },
+    ])
+    expect(steps(500)).toEqual([undefined, 1000])
+    expect(steps(1000)).toEqual([undefined, 4000])
+    expect(steps(2000)).toEqual([1000, 4000])
+    expect(steps(4500)).toEqual([1000, 5000])
+    expect(steps(5000)).toEqual([4000, undefined])
+    expect(steps(7500)).toEqual([5000, undefined])
+    track.merge([{ startTime: 8, endTime: 9, text: 'New segment' }])
+    expect(steps(7500)).toEqual([5000, 8000])
+    track.reset()
+    expect(steps(7500)).toEqual([undefined, undefined])
+  })
+
+  it('can step to zero or a known start without inventing a missing end', () => {
+    const track = new Timeline()
+    track.merge([
+      { startTime: 0, endTime: 1, text: 'Start' },
+      { startTime: 2, endTime: null, text: 'No end' },
+    ])
+    expect(track.at(1000)).toMatchObject({ previous: 0, next: 2000 })
+    expect(track.at(2000)).toMatchObject({ active: [], previous: 0, next: undefined })
+    expect(track.at(2001)).toMatchObject({ active: [], previous: 2000, next: undefined })
+  })
+
   it('discards invalid intervals and blank cues without replacing the snapshot', () => {
     const track = new Timeline()
     const before = track.cues
