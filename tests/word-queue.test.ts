@@ -45,6 +45,11 @@ it('resumes words independently of phrases, reports progress and retries only mi
   const send = (msg: object) =>
     new Promise((reply) => onMessage.addListener.mock.calls[0]![0](msg, sender, reply))
   const list = () => send({ type: 'marks:list', language: 'en' })
+  for (const type of ['data:stats', 'data:export', 'data:import', 'data:clear']) {
+    const reply = vi.fn()
+    expect(onMessage.addListener.mock.calls[0]![0]({ type }, sender, reply)).toBeUndefined()
+    expect(reply).not.toHaveBeenCalled()
+  }
   const local = (text: string): Result => ({ text, provider: 'openRussian', cached: false })
   let release!: () => void
   const firstLookup = new Promise<void>((resolve) => {

@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background'
 import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
+import { dataHandler } from '../library/management'
 import { isLibraryRequest } from '../library/requests'
 import { defaults, fallbackFor, type Settings } from '../library/settings'
 import { siteForUrl, sites, videoSite, type Site } from '../library/sites'
@@ -270,9 +271,21 @@ export default defineBackground(() => {
     return { ok: true }
   }
 
+  const manageData = dataHandler({
+    library, vault, getSettings: settings, resume: runQueue,
+    invalidate: async (keys) => {
+      wordRevision++
+      await translator.invalidate(keys)
+    },
+  })
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !sender.url || typeof message?.type !== 'string') return
-    if (sender.url === chrome.runtime.getURL('popup.html') && message.type.startsWith('vault:')) {
+    const options = sender.url.split('#')[0] === chrome.runtime.getURL('options.html')
+    if (options && message.type.startsWith('data:')) {
+      manageData(message).then(reply)
+      return true
+    }
+    if ((options || sender.url === chrome.runtime.getURL('popup.html')) && message.type.startsWith('vault:')) {
       manage(message).then(reply, () => reply({ error: 'storage' }))
       return true
     }

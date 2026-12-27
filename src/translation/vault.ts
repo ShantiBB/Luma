@@ -84,6 +84,7 @@ export function createVault(name = 'luma-translators') {
       checkProvider(provider)
       await credentials.delete(provider)
     }),
+    clear: serial(async () => credentials.clear()),
     close: () => db.close(),
   }
 }
