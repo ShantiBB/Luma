@@ -5,6 +5,8 @@ import type { Session } from '../session/session'
 import type { PlatformAdapter } from '../platforms/adapter'
 import { Player } from './Player'
 import { isolatedEvents } from './controls'
+import { setupPanel } from './sidebar/layout'
+import { setupShortcuts } from './shortcuts'
 import css from './player.css?inline'
 
 export async function mountPlayer(ctx: ContentScriptContext, session: Session, adapter: PlatformAdapter) {
@@ -29,6 +31,8 @@ export async function mountPlayer(ctx: ContentScriptContext, session: Session, a
     },
   })
   if (signal.aborted) return
+  setupShortcuts(session, signal)
+  if (adapter.capabilities.sidebar) setupPanel(session, signal)
   ui.mount()
   function resize() {
     const rect = video.getBoundingClientRect()

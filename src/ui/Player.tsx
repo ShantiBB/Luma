@@ -6,6 +6,8 @@ import { lookupId } from '../translation/lookup'
 import { useLabels } from '../locales'
 import { Translation } from './Translation'
 
+import { shortcutHint } from './shortcuts'
+
 interface Props {
   session: Session
   setCaptions: (visible: boolean) => void
@@ -58,7 +60,7 @@ export function Player({ session, setCaptions }: Props) {
             <button
               data-replay=""
               aria-label={t.repeatPhrase}
-              title={t.repeatPhrase}
+              {...shortcutHint(t.repeatPhrase, settings.repeatHotkey)}
               onClick={() => session.replay(cue, 'overlay')}
             >
               <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">

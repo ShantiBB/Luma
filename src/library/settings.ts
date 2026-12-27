@@ -1,10 +1,21 @@
 import { translators, needsKey, type TranslationProvider, type WordSource } from '../translation/model'
 import { contextInvalidated, observeLocalChanges } from './local-changes'
 
+export const defaultShortcuts = {
+  previousHotkey: 'A',
+  repeatHotkey: 'S',
+  nextHotkey: 'D',
+  panelHotkey: 'Alt+L',
+}
+
 export const defaults = {
   enabled: true,
   uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
   'kino.watch': true,
+  panelOpen: false,
+  panelWidth: 360,
+  showPhraseButtons: true,
+  ...defaultShortcuts,
   pause: 'end' as 'now' | 'off' | 'end',
   pauseAfterReplay: true,
   resumeMs: 300,

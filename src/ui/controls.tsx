@@ -4,6 +4,7 @@ import { useStore } from 'zustand'
 import { useLabels } from '../locales'
 import type { PlayerControls, PlatformAdapter } from '../platforms/adapter'
 import type { Session } from '../session/session'
+import { shortcutHint } from './shortcuts'
 import css from './controls.css?inline'
 
 export const isolatedEvents = [
@@ -60,12 +61,15 @@ function PhraseButton({ session, direction }: { session: Session; direction: 'pr
   const previous = direction === 'previous'
   const loaded = useStore(session.store, (state) => state.rows.length > 0)
   const available = useStore(session.store, (state) => (previous ? state.canPrevious : state.canNext))
+  const shortcut = useStore(session.store, (state) =>
+    previous ? state.settings.previousHotkey : state.settings.nextHotkey,
+  )
   if (!loaded) return null
   const label = previous ? t.previousPhrase : t.nextPhrase
   return (
     <button
       type="button"
-      title={label}
+      {...shortcutHint(label, shortcut)}
       aria-label={label}
       aria-disabled={!available}
       onClick={(event) => {
@@ -123,7 +127,7 @@ export function mountControls(
         previous.render(session && <PhraseButton session={session} direction="previous" />)
         next.render(session && <PhraseButton session={session} direction="next" />)
       }
-      layout.sync(!!session?.seekable)
+      layout.sync(!!session?.seekable && session.store.getState().settings.showPhraseButtons)
     },
     dispose() {
       layout.dispose()
