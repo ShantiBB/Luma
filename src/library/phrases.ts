@@ -10,6 +10,9 @@ export type SavedPhrase = Cue & {
 
 type PhraseKey = [videoId: string, startMs: number, endMs: number]
 
+const GOOGLE_LIMIT = 450_000
+const DAY_MS = 86_400_000
+
 export type PhraseJob = {
   id: string
   kind: 'phrase'
@@ -35,6 +38,7 @@ export function createLibrary(name = 'luma') {
   const phrases = db.table<SavedPhrase, PhraseKey>('phrases')
   const queue = db.table<PhraseJob, string>('translationQueue')
   const translations = db.table<{ key: string; value: string }, string>('translationCache')
+  const usage = db.table<{ day: number; characters: number }, number>('googleUsage')
 
   async function list(videoId: string): Promise<SavedPhrase[]> {
     // Equal index values are ordered by the compound primary key (start, then end).
@@ -107,10 +111,30 @@ export function createLibrary(name = 'luma') {
     })
   }
 
+  async function reserveGoogle(characters: number, now = Date.now()): Promise<boolean> {
+    if (!Number.isSafeInteger(characters) || characters <= 0 || !Number.isSafeInteger(now)) return false
+    const day = Math.floor(now / DAY_MS)
+    return db.transaction('rw', usage, async () => {
+      // Charge the entire oldest UTC day, including the part before the cutoff.
+      // Keep later days if the local clock moved backwards.
+      await usage
+        .where('day')
+        .below(day - 31)
+        .delete()
+      const entries = await usage.toArray()
+      const total = entries.reduce((sum, entry) => sum + entry.characters, 0)
+      if (total + characters > GOOGLE_LIMIT) return false
+      const today = entries.find((entry) => entry.day === day)
+      await usage.put({ day, characters: (today?.characters ?? 0) + characters })
+      return true
+    })
+  }
+
   return {
     list,
     toggle,
     complete,
+    reserveGoogle,
     pending: async () => queue.orderBy('createdAt').toArray(),
     cached: async (key: string) => (await translations.get(key))?.value,
     async cache(key: string, value: string): Promise<void> {

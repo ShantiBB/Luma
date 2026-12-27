@@ -150,4 +150,40 @@ describe('Saved phrases', () => {
       other.close()
     }
   })
+
+  it('shares the Google character allowance across clients and cache clears', async () => {
+    const other = createLibrary(name)
+    try {
+      expect(await library.reserveGoogle(449_900)).toBe(true)
+      const reservations = await Promise.all([library.reserveGoogle(75), other.reserveGoogle(75)])
+      expect(reservations.filter(Boolean)).toHaveLength(1)
+      await library.clearCache()
+      expect(await other.reserveGoogle(25)).toBe(true)
+    } finally {
+      other.close()
+    }
+    library.close()
+    library = createLibrary(name)
+    expect(await library.reserveGoogle(1)).toBe(false)
+  })
+
+  it('counts each partially overlapping UTC day until the whole day is outside 31 days', async () => {
+    const start = Date.UTC(2026, 0, 1)
+    const day = 86_400_000
+    expect(await library.reserveGoogle(100_000, start + day - 1)).toBe(true)
+    expect(await library.reserveGoogle(350_000, start + day)).toBe(true)
+    expect(await library.reserveGoogle(1, start + 32 * day - 1)).toBe(false)
+    expect(await library.reserveGoogle(100_001, start + 32 * day)).toBe(false)
+    expect(await library.reserveGoogle(100_000, start + 32 * day)).toBe(true)
+    expect(await library.reserveGoogle(1, start + 32 * day)).toBe(false)
+  })
+
+  it('rejects invalid counts without increasing the available allowance', async () => {
+    expect(await library.reserveGoogle(450_000, 0)).toBe(true)
+    for (const count of [NaN, -100, 0, 0.1, Infinity]) {
+      expect(await library.reserveGoogle(count, 0)).toBe(false)
+    }
+    expect(await library.reserveGoogle(1, NaN)).toBe(false)
+    expect(await library.reserveGoogle(1, 0)).toBe(false)
+  })
 })
