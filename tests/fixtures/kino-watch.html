@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body {
+    margin: 0;
+  }
+  #player,
+  media-provider,
+  #player video {
+    position: relative;
+    display: block;
+    width: 900px;
+    height: 506px;
+    background: #151519;
+  }
+  .player-captions {
+    position: absolute;
+    bottom: 10%;
+    color: white;
+    visibility: visible;
+  }
+</style>
+<video hidden></video>
+<media-player id="player">
+  <media-provider><video muted playsinline></video></media-provider>
+  <media-captions class="player-captions">Native captions</media-captions>
+</media-player>
+<script>
+  // Real, seekable HTMLMediaElement with twelve seconds of silence. No network media.
+  const video = document.querySelector('#player video')
+  const player = document.querySelector('#player')
+  const header = new DataView(new ArrayBuffer(44))
+  const tag = (offset, text) => [...text].forEach((ch, i) => header.setUint8(offset + i, ch.charCodeAt(0)))
+  tag(0, 'RIFF')
+  tag(8, 'WAVEfmt ')
+  tag(36, 'data')
+  const length = 12000 * 2 * 12
+  for (const [k, v] of [
+    [4, length + 36],
+    [16, 16],
+    [24, 12000],
+    [28, 24000],
+    [40, length],
+  ])
+    header.setUint32(k, v, true)
+  for (const [k, v] of [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16],
+  ])
+    header.setUint16(k, v, true)
+  video.src = URL.createObjectURL(new Blob([header, new Uint8Array(length)], { type: 'audio/wav' }))
+  const first = { startTime: 1, endTime: 3, text: '<b>First</b>\nline.' }
+  const track = Object.assign(new EventTarget(), {
+    mode: 'showing',
+    language: 'eng',
+    cues: [first, { ...first }, { startTime: 4, endTime: 6, text: 'Second.' }],
+  })
+  player.textTracks = Object.assign(new EventTarget(), { selected: track })
+</script>
