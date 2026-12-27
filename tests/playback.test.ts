@@ -183,6 +183,31 @@ it('закрепляет текущую строку в кадре до пере
   expect(pin).toHaveBeenLastCalledWith(cue)
 })
 
+it('переход к другой реплике снимает закрепление и отменяет отложенное продолжение', () => {
+  const { video, playback, pin } = setup('end')
+  playback.hover(cue)
+  video.currentTime = 2
+  playback.sync()
+  playback.hover(null)
+  playback.seek(4500)
+  vi.advanceTimersByTime(600)
+  expect(pin).toHaveBeenLastCalledWith(null)
+  expect(video.currentTime).toBe(4.5)
+  expect(video.paused).toBe(true)
+})
+
+it('переход сохраняет воспроизведение и отменяет остановку предыдущего повтора', () => {
+  const { video, playback } = setup('off')
+  playback.replay(cue, 'overlay')
+  playback.seek(3500)
+  playback.sync()
+  expect(video.currentTime).toBe(3.5)
+  expect(video.paused).toBe(false)
+  playback.dispose()
+  playback.seek(1000)
+  expect(video.currentTime).toBe(3.5)
+})
+
 it('выключение умной паузы отменяет ожидаемую остановку', () => {
   const { video, playback } = setup('end')
   playback.hover(cue)

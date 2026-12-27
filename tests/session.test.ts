@@ -1,0 +1,90 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { defaults } from '../src/library/settings'
+import type { PlatformAdapter, TrackSnapshot } from '../src/platforms/adapter'
+import { kinoWatch } from '../src/platforms/kino-watch'
+import { createSession } from '../src/session/session'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function setup(seek = true) {
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', vi.fn())
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'luma', sendMessage: async () => ({ phrases: [] }) },
+    storage: { local: { onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } },
+  })
+  const video = Object.assign(new EventTarget(), {
+    paused: false,
+    currentTime: 1.5,
+    pause() {
+      this.paused = true
+    },
+  })
+  let update!: (snapshot: TrackSnapshot | null) => void
+  const adapter: PlatformAdapter = {
+    ...kinoWatch,
+    capabilities: { ...kinoWatch.capabilities, seek },
+    subscribe(_, receive) {
+      update = receive
+      return () => {}
+    },
+  }
+  const session = createSession(
+    adapter,
+    { player: {} as HTMLElement, video: video as unknown as HTMLVideoElement, videoId: 'kino.watch/test' },
+    defaults,
+  )
+  update({
+    trackId: 'en',
+    language: 'eng',
+    rows: [
+      { startTime: 1, endTime: 2, text: 'First' },
+      { startTime: 2, endTime: 3, text: 'Second' },
+      { startTime: 4, endTime: 5, text: 'Third' },
+    ],
+  })
+  return { video, session, update }
+}
+
+it('steps from the pinned phrase even when the playback clock has entered the next one', () => {
+  const { video, session } = setup()
+  const { getState, subscribe } = session.store
+  session.hover(getState().active[0]!)
+  const publish = vi.fn()
+  subscribe(publish)
+  video.currentTime = 1.8
+  video.dispatchEvent(new Event('timeupdate'))
+  expect(publish).not.toHaveBeenCalled()
+  video.currentTime = 2.03
+  video.dispatchEvent(new Event('timeupdate'))
+  expect(video.paused).toBe(true)
+  expect(getState()).toMatchObject({ active: [{ text: 'First' }], canPrevious: false, canNext: true })
+  session.hover(null)
+  session.stepPhrase('next')
+  expect(video.currentTime).toBe(2)
+  expect(getState()).toMatchObject({ active: [{ text: 'Second' }], canPrevious: true, canNext: true })
+  session.stepPhrase('next')
+  session.stepPhrase('next')
+  expect(video.currentTime).toBe(4)
+  expect(getState().canNext).toBe(false)
+  session.stepPhrase('previous')
+  expect(video.currentTime).toBe(2)
+  vi.advanceTimersByTime(600)
+  expect(video.paused).toBe(true)
+  session.dispose()
+})
+
+it('disables steps when the track disappears or the platform cannot seek', () => {
+  for (const seek of [true, false]) {
+    const { video, session, update } = setup(seek)
+    if (seek) update(null)
+    expect(session.store.getState()).toMatchObject({ canPrevious: false, canNext: false })
+    session.stepPhrase('next')
+    expect(video.currentTime).toBe(1.5)
+    session.dispose()
+  }
+})

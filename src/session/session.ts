@@ -10,6 +10,8 @@ type ErrorCode = 'unavailable' | 'playbackFailed'
 
 type View = {
   active: readonly Cue[]
+  canPrevious: boolean
+  canNext: boolean
   rows: readonly Cue[]
   language: string
   error: ErrorCode | null
@@ -24,6 +26,8 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   const timeline = new Timeline()
   const store = createStore<View>(() => ({
     active: [],
+    canPrevious: false,
+    canNext: false,
     rows: [],
     language: '',
     error: null,
@@ -86,11 +90,24 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   }
   let playback = controller()
 
+  function currentFrame() {
+    // The pinned phrase can still be visible after the next one has started.
+    return timeline.at(pinned?.startMs ?? Math.round(video.currentTime * 1000))
+  }
+
   function renderTime() {
-    const next = pinned ? [pinned] : timeline.activeAt(Math.round(video.currentTime * 1000))
-    const { active } = store.getState()
-    if (active.length !== next.length || active.some((cue, i) => cue !== next[i])) {
-      store.setState({ active: next })
+    const position = currentFrame()
+    const active = pinned ? [pinned] : position.active
+    const canPrevious = adapter.capabilities.seek && position.previous !== undefined
+    const canNext = adapter.capabilities.seek && position.next !== undefined
+    const state = store.getState()
+    if (
+      state.canPrevious !== canPrevious ||
+      state.canNext !== canNext ||
+      state.active.length !== active.length ||
+      state.active.some((cue, i) => cue !== active[i])
+    ) {
+      store.setState({ active, canPrevious, canNext })
     }
   }
 
@@ -125,6 +142,12 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     target,
     togglePhrase: (cue: Cue) => loadPhrases(cue),
     seekable: adapter.capabilities.seek,
+    stepPhrase(direction: 'previous' | 'next') {
+      if (ended || !adapter.capabilities.seek) return
+      const start = currentFrame()[direction]
+      if (start === undefined) return
+      playback.seek(start)
+    },
     hover: (cue: Cue | null) => playback.hover(cue),
     dictionary: (open: boolean) => playback.dictionary(open),
     replay: (cue: Cue, source: 'overlay' | 'sidebar') => {

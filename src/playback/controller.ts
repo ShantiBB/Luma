@@ -160,6 +160,16 @@ export function createPlayback(
         checkEnd()
       }
     },
+    seek(startMs: number) {
+      if (signal.aborted) return
+      try {
+        video.currentTime = startMs / 1000
+      } catch (error) {
+        onError(error)
+      }
+      // Release a pinned phrase at the new time and cancel any pending resume.
+      reset()
+    },
     replay(cue: Cue, source: 'overlay' | 'sidebar') {
       if (signal.aborted) return
       reset()
