@@ -1,4 +1,5 @@
 import { defineBackground } from 'wxt/utils/define-background'
+import { parseMarkRequest } from '../library/marks'
 import { createLibrary } from '../library/phrases'
 import { isLibraryRequest } from '../library/requests'
 import { defaults, type Settings } from '../library/settings'
@@ -100,6 +101,17 @@ export default defineBackground(() => {
     return { status: await vault.status() }
   }
 
+  async function manageMarks(message: unknown) {
+    const request = parseMarkRequest(message)
+    if (!request) return { error: true }
+    if (request.type === 'marks:read') {
+      return { marks: await library.readMarks(request.language, request.words) }
+    }
+    await library.setMark(request.language, request.word, request.status)
+    await chrome.storage.local.set({ wordMarksRevision: crypto.randomUUID() })
+    return { ok: true }
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !sender.url || typeof message?.type !== 'string') return
     if (sender.url === chrome.runtime.getURL('popup.html') && message.type.startsWith('vault:')) {
@@ -114,6 +126,10 @@ export default defineBackground(() => {
       settings()
         .then((options) => translator.translate(input, options))
         .then(reply, () => reply({ error: 'storage' }))
+      return true
+    }
+    if (message.type === 'marks:read' || message.type === 'marks:set') {
+      manageMarks(message).then(reply, () => reply({ error: true }))
       return true
     }
     if (!isLibraryRequest(message)) return

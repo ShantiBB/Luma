@@ -1,0 +1,45 @@
+[data-status='learn'] {
+  --luma-mark: #ffaf63;
+}
+[data-status='known'] {
+  --luma-mark: #92ffce;
+}
+.luma-word[data-status] {
+  color: var(--luma-mark);
+}
+.luma-marks {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0;
+}
+.luma-marks button {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  font:
+    500 13px/1.3 'Luma Roboto',
+    Arial,
+    sans-serif;
+  padding: 7px 4px;
+  border-radius: 7px;
+  border: 1px solid #44444c;
+  background: transparent;
+  color: #e4e4e7;
+  cursor: pointer;
+}
+.luma-marks button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--luma-mark);
+}
+.luma-marks button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  border-color: var(--luma-mark);
+  color: var(--luma-mark);
+}
+.luma-marks button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--luma-mark) 12%, transparent);
+}

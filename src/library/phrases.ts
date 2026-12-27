@@ -1,5 +1,8 @@
 import { Dexie } from 'dexie'
 import type { Cue } from '../subtitles/timeline'
+import type { WordStatus } from './marks'
+
+type WordMark = { language: 'en' | 'ru'; word: string; status: WordStatus; updatedAt: number }
 
 export type SavedPhrase = Cue & {
   videoId: string
@@ -35,6 +38,8 @@ export function createLibrary(name = 'luma') {
     translationCache: 'key',
     googleUsage: 'day',
   })
+  db.version(3).stores({ wordMarks: '[language+word]' })
+  const marks = db.table<WordMark, [WordMark['language'], string]>('wordMarks')
   const phrases = db.table<SavedPhrase, PhraseKey>('phrases')
   const queue = db.table<PhraseJob, string>('translationQueue')
   const translations = db.table<{ key: string; value: string }, string>('translationCache')
@@ -133,6 +138,14 @@ export function createLibrary(name = 'luma') {
   return {
     list,
     toggle,
+    async readMarks(language: WordMark['language'], words: string[]): Promise<[string, WordStatus][]> {
+      const rows = await marks.bulkGet(words.map((word) => [language, word]))
+      return rows.flatMap((row) => (row ? [[row.word, row.status]] : []))
+    },
+    async setMark(language: WordMark['language'], word: string, status: WordStatus | null) {
+      if (status === null) await marks.delete([language, word])
+      else await marks.put({ language, word, status, updatedAt: Date.now() })
+    },
     complete,
     reserveGoogle,
     pending: async () => queue.orderBy('createdAt').toArray(),
