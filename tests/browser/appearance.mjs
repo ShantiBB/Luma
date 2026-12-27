@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { playerStorage } from './player-storage.mjs'
 import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
@@ -38,6 +39,7 @@ try {
       : route.abort(),
   )
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const playback = playerStorage(worker, 'kino.watch')
   await worker.evaluate(async () => {
     const localFetch = self.fetch.bind(self)
     self.fetch = async (input, init) => {
@@ -46,8 +48,9 @@ try {
       if (!request.url.startsWith('https://api.mymemory.translated.net/get?')) throw Error('Unexpected URL')
       return Response.json({ responseStatus: 200, responseData: { translatedText: 'Готов идти?' } })
     }
-    await chrome.storage.local.set({ translator: 'mymemory', dualSubtitles: true, quickTranslate: false })
+    await chrome.storage.local.set({ translator: 'mymemory' })
   })
+  await playback.set({ dualSubtitles: true, quickTranslate: false })
   const page = await context.newPage()
   const row = page.locator('.luma-row')
   const panel = page.locator('.luma-panel')
@@ -150,16 +153,14 @@ try {
   await style(original, 'borderRadius', '14px')
   await style(translated, 'textShadow', 'none')
   await style(row.locator('.luma-lines'), 'rowGap', '18px')
-  await worker.evaluate(() =>
-    chrome.storage.local.set({
-      uiTheme: 'light',
-      subtitleColor: '#aa1100',
-      translationColor: '#11cc22',
-      subtitleBackgroundColor: '#102040',
-      pause: 'now',
-      resumeMs: 0,
-    }),
-  )
+  await worker.evaluate(() => chrome.storage.local.set({ uiTheme: 'light' }))
+  await playback.set({
+    subtitleColor: '#aa1100',
+    translationColor: '#11cc22',
+    subtitleBackgroundColor: '#102040',
+    pause: 'now',
+    resumeMs: 0,
+  })
   await style(panel, 'colorScheme', 'light')
   await style(row.locator('[data-word]').first(), 'color', 'rgb(170, 17, 0)')
   await style(translated, 'color', 'rgb(17, 204, 34)')
@@ -210,7 +211,7 @@ try {
   const initial = await row.boundingBox()
   await bottom.press('ArrowUp')
   await waitForPopup(bottom, (input) => input.valueAsNumber === 11)
-  const { subtitleBottom } = await worker.evaluate(() => chrome.storage.local.get('subtitleBottom'))
+  const { subtitleBottom } = await playback.get('subtitleBottom')
   assert.equal(subtitleBottom, 11)
   assert.ok(await lock.isChecked())
   await row.hover()
@@ -234,18 +235,13 @@ try {
   assert.ok(Math.abs(bar.y + bar.height / 2 - frame.y) < 12)
   const before = await row.boundingBox()
   await drag(move, 50, -70)
-  await waitForPopup(
-    worker,
-    async () => (await chrome.storage.local.get('subtitleBottom')).subtitleBottom > 11,
-  )
+  await playback.waitFor({ subtitleBottom: (offset) => offset > 11 })
   const after = await row.boundingBox()
   assert.ok(Math.abs(before.y - after.y - 70) < 6)
   await checkText(originalSize, 22, 0.25)
   await drag(corner, 44, -44)
-  await waitForPopup(worker, async (size) => (await chrome.storage.local.get('subtitleSize')).subtitleSize > size, originalSize)
-  const saved = await worker.evaluate(() =>
-    chrome.storage.local.get(['subtitleSize', 'translationSize', 'subtitleBottom']),
-  )
+  await playback.waitFor({ subtitleSize: (size) => size > originalSize })
+  const saved = await playback.get('subtitleSize', 'translationSize', 'subtitleBottom')
   assert.ok(saved.translationSize > 22)
   await checkText(saved.subtitleSize, saved.translationSize, 0.25)
   await lock.click()
@@ -276,7 +272,7 @@ try {
   await style(translated, 'fontWeight', '600')
   await style(translated, 'color', 'rgb(224, 224, 228)')
   assert.equal(await panel.locator('[data-reset-setting]:enabled').count(), 0)
-  await worker.evaluate(() => chrome.storage.local.set({ learnColor: '#ffa000', knownColor: '#22ffcc' }))
+  await playback.set({ learnColor: '#ffa000', knownColor: '#22ffcc' })
   await page.evaluate(() => {
     video.currentTime = 11.5
   })
@@ -295,8 +291,8 @@ try {
   await lock.click()
   await waitForPopup(lock, (input) => !input.checked)
   await drag(corner, -44, 44)
-  await waitForPopup(worker, async (size) => (await chrome.storage.local.get('subtitleSize')).subtitleSize < size, originalSize)
-  const smaller = await worker.evaluate(() => chrome.storage.local.get(['subtitleSize', 'translationSize']))
+  await playback.waitFor({ subtitleSize: (size) => size < originalSize })
+  const smaller = await playback.get('subtitleSize', 'translationSize')
   assert.ok(smaller.translationSize < translationSize)
   await checkText(smaller.subtitleSize, smaller.translationSize, 0.5)
   await bottom.press('End')
@@ -313,6 +309,7 @@ try {
   const options = await context.newPage()
   await options.goto(new URL('/options.html', worker.url()).href)
   await options.getByTestId('nav-player').click()
+  await options.getByTestId('player-site-kino.watch').click()
   const appearance = options.locator('[data-appearance]')
   await appearance.locator('summary').click()
   const sample = appearance.locator('.appearance-preview [data-preview]')

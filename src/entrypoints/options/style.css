@@ -50,6 +50,34 @@ section hr { margin: 20px 0; border: 0; border-top: 1px solid var(--stroke); }
 .panel-settings .luma-prefs summary { min-height: 44px; }
 .panel-settings .setting-number input { height: 32px; }
 .panel-settings .luma-prefs, .panel-settings .luma-phrase-buttons { margin-top: 0; }
+.playback-site { border-bottom: 1px solid var(--stroke); padding-bottom: 16px; }
+.playback-site [role=group] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.playback-site button {
+  justify-content: center;
+  align-items: center;
+  min-height: 38px;
+  font-weight: 600;
+  border-radius: 9px;
+  color: var(--dim);
+}
+.playback-site button:hover { color: var(--ink); background: var(--hover); }
+.playback-site button[aria-pressed=true] { background: #7242d8; color: white; }
+.playback-site button[aria-pressed=true]::before {
+  content: '';
+  width: 10px;
+  height: 5px;
+  border-left: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateY(-2px) rotate(-45deg);
+}
+.playback-site p { margin: 12px 0 0; }
 .data-panel { margin: 0; padding: 0; min-width: 0; border: 0; }
 .section-title, .sizes, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .section-title, .sizes { justify-content: space-between; }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { waitForPopup } from './wait-for-popup.mjs'
+import { playerStorage } from './player-storage.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
@@ -63,6 +63,7 @@ try {
     return route.abort()
   })
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const playback = playerStorage(worker, 'kino.watch')
   await worker.evaluate(async () => {
     const localFetch = self.fetch.bind(self)
     self.lines = []
@@ -172,8 +173,7 @@ try {
   await page.mouse.down()
   await page.mouse.move(x - 40, y, { steps: 4 })
   await page.mouse.up()
-  await waitForPopup(worker, async () => (await chrome.storage.local.get('panelWidth')).panelWidth > 385)
-  const width = await worker.evaluate(async () => (await chrome.storage.local.get('panelWidth')).panelWidth)
+  const { panelWidth: width } = await playback.waitFor({ panelWidth: (value) => value > 385 })
   await checkMenus()
   await panel.locator('[data-panel-close]').click()
   await panel.waitFor({ state: 'hidden' })
@@ -230,7 +230,7 @@ try {
   await waitForScroll(true)
   console.log('PASS  manual scroll survives word clicks and continuous replay until explicitly resumed')
 
-  await worker.evaluate(() => chrome.storage.local.set({ dualSubtitles: true }))
+  await playback.set({ dualSubtitles: true })
   await first.getByText('ru-Run, run!', { exact: true }).waitFor()
   await rows.nth(1).getByText('ru-She runs.', { exact: true }).waitFor()
   const translated = await worker.evaluate(() => self.lines)
@@ -242,7 +242,7 @@ try {
   assert.ok(!(await worker.evaluate(() => self.lines)).includes('Look ahead 22.'))
   await follow.click()
   await waitForScroll(true)
-  await worker.evaluate(() => chrome.storage.local.set({ dualSubtitles: false }))
+  await playback.set({ dualSubtitles: false })
   await first.getByText('ru-Run, run!', { exact: true }).waitFor({ state: 'hidden' })
   console.log('PASS  dual subtitles share cached translations with the overlay and skip offscreen rows')
 
@@ -631,10 +631,7 @@ try {
   await panel.locator('header button[aria-pressed]').click()
   await panel.locator('details[data-shortcuts] > summary').click()
   await panel.locator('[data-hotkey="panelHotkey"]').press('Alt+k')
-  await waitForPopup(
-    worker,
-    async () => (await chrome.storage.local.get('panelHotkey')).panelHotkey === 'Alt+K',
-  )
+  await playback.waitFor({ panelHotkey: 'Alt+K' })
   await page.keyboard.press('Alt+k')
   await panel.waitFor({ state: 'hidden' })
   assert.deepEqual(errors, [])

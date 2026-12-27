@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { playerStorage } from './player-storage.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
 const { chromium } = await import('playwright')
@@ -68,6 +69,7 @@ try {
     })
   })
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const playback = playerStorage(worker, 'youtube.com')
   await worker.evaluate(() => chrome.storage.local.set({ 'kino.watch': false }))
   const page = await context.newPage()
   await page.goto(origin + '/watch?v=' + first)
@@ -217,7 +219,7 @@ try {
   await pausedAt(4)
   await page.keyboard.press('a')
   await pausedAt(1)
-  await worker.evaluate(() => chrome.storage.local.set({ showPhraseButtons: true }))
+  await playback.set({ showPhraseButtons: true })
   await next.waitFor()
   await previous.waitFor()
   console.log('PASS  hiding YouTube arrows leaves the sidebar, toolbar and shortcuts usable')
@@ -379,14 +381,14 @@ try {
   assert.deepEqual(errors, [])
   console.log('PASS  initially disabled page ignores early CC and captures the next response on activation')
 
-  await worker.evaluate(async () => {
+  await worker.evaluate(() => {
     self.lines = []
     chrome.runtime.onMessage.addListener((message) => {
       if (message.type === 'luma:translate' && message.input.kind === 'line')
         self.lines.push(message.input.text)
     })
-    await chrome.storage.local.set({ quickTranslate: false })
   })
+  await playback.set({ quickTranslate: false })
   await navigate('/watch?v=' + overlapping)
   await cue.filter({ hasText: 'Second line.' }).waitFor()
   await cue.locator('[data-word]').filter({ hasText: 'Second' }).click()

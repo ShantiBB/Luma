@@ -137,7 +137,7 @@ export default defineContentScript({
         checkTimer = window.setInterval(check, 750)
       } else if (next[adapter.id]) current?.session.configure(next)
       check()
-    })
+    }, site)
     const onCommand: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (
       msg,
       sender,

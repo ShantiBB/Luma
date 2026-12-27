@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { playerStorage } from './player-storage.mjs'
 import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
@@ -33,6 +34,7 @@ try {
       : route.abort(),
   )
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const playback = playerStorage(worker, 'kino.watch')
   const page = await context.newPage()
   const panel = page.locator('.luma-panel')
   const settings = panel.locator('.panel-settings')
@@ -100,17 +102,11 @@ try {
   assert.ok(await afterReplay.isChecked())
   await delay.fill('650')
   await delay.blur()
-  await waitForPopup(
-    worker,
-    async () => (await chrome.storage.local.get('hoverDelayMs')).hoverDelayMs === 650,
-  )
+  await playback.waitFor({ hoverDelayMs: 650 })
   await quick.click()
   await waitForPopup(quick, (input) => !input.checked)
   await afterReplay.click()
-  await waitForPopup(worker, async () => {
-    const saved = await chrome.storage.local.get(['quickTranslate', 'pauseAfterReplay'])
-    return saved.quickTranslate === false && saved.pauseAfterReplay === false
-  })
+  await playback.waitFor({ quickTranslate: false, pauseAfterReplay: false })
   console.log('PASS  hover delay, quick translation and pause after replay save from the player settings')
 
   const shortcuts = settings.locator('details[data-shortcuts] > summary')
@@ -129,11 +125,7 @@ try {
     ['nextHotkey', 'Alt+j', 'Alt+J'],
   ]) {
     await field(name).press(key)
-    await waitForPopup(
-      worker,
-      async ([name, binding]) => (await chrome.storage.local.get(name))[name] === binding,
-      [name, binding],
-    )
+    await playback.waitFor({ [name]: binding })
   }
   await press('Alt+l')
   await panel.waitFor({ state: 'hidden' })

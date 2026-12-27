@@ -11,7 +11,7 @@
     "postinstall": "wxt prepare",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node tests/browser/extension.mjs && node tests/browser/translations.mjs && node tests/browser/keyless.mjs && node tests/browser/vault-update.mjs && node tests/browser/sidebar.mjs && node tests/browser/lookahead.mjs && node tests/browser/shortcuts.mjs && node tests/browser/appearance.mjs && node tests/browser/saved-words.mjs && node tests/browser/language.mjs && node tests/browser/youtube.mjs && node tests/browser/options.mjs"
+    "test:browser": "node tests/browser/extension.mjs && node tests/browser/translations.mjs && node tests/browser/keyless.mjs && node tests/browser/vault-update.mjs && node tests/browser/sidebar.mjs && node tests/browser/lookahead.mjs && node tests/browser/shortcuts.mjs && node tests/browser/appearance.mjs && node tests/browser/saved-words.mjs && node tests/browser/language.mjs && node tests/browser/youtube.mjs && node tests/browser/options.mjs && node tests/browser/site-settings.mjs"
   },
   "dependencies": {
     "@fontsource-variable/roboto": "^6.0.1",

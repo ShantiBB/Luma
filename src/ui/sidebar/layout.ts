@@ -1,11 +1,13 @@
 import type { Session } from '../../session/session'
-import type { Settings } from '../../library/settings'
+import { savePlayerSettings, type PlayerSettings } from '../../library/settings'
+import { siteForUrl } from '../../library/sites'
 import { withLiveContext } from '../../library/local-changes'
 import { getLabels } from '../../locales'
 
-export function changeSettings(patch: Partial<Settings>) {
+export function changeSettings(patch: Partial<PlayerSettings>) {
   withLiveContext(() => {
-    void chrome.storage.local.set(patch).catch(() => console.warn('Luma', getLabels().error))
+    const site = siteForUrl(location.href)
+    if (site) void savePlayerSettings(site, patch).catch(() => console.warn('Luma', getLabels().error))
   })
 }
 

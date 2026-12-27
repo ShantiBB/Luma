@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { observeSettings, type Settings } from '../../library/settings'
-import { sites } from '../../library/sites'
+import { sites, type Site } from '../../library/sites'
 import { setUiLanguage, useUiLanguage } from '../../locales'
 import { LumaLogo } from '../../ui/LumaLogo'
-import { PlayerSettings } from '../../ui/PlayerSettings'
+import { PlaybackPanel } from './SiteSettings'
 import { Preferences } from '../popup/Preferences'
 import { DataPanel } from './DataPanel'
 import '../popup/style.css'
@@ -31,6 +31,7 @@ function Options() {
   const ru = language === 'ru'
   const [settings, setSettings] = useState<Settings>()
   const [tab, select] = useState<typeof tabs[number]>('general')
+  const [site, setSite] = useState<Site>(sites[0])
   const [error, setError] = useState(false)
   useEffect(() => observeSettings(setSettings), [])
   useLayoutEffect(() => {
@@ -66,9 +67,7 @@ function Options() {
       {(tab === 'general' || tab === 'translation') && <section className="preferences">
         <Preferences view={tab} />
       </section>}
-      {tab === 'player' && <section className="panel-settings panel-options">
-        <PlayerSettings settings={settings} save={save} />
-      </section>}
+      {tab === 'player' && <PlaybackPanel site={site} onSelect={setSite} />}
       {tab === 'sites' && <section>
         <p>{ru ? 'Для работы в плеере включите Luma в основных настройках и на нужной площадке.'
           : 'Enable Luma in General and on the platform you want to use.'}</p>

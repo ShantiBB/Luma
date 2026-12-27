@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { playerStorage } from './player-storage.mjs'
 import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
@@ -38,6 +39,7 @@ try {
       : route.abort(),
   )
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const playback = playerStorage(worker, 'kino.watch')
   await worker.evaluate(async () => {
     const localFetch = self.fetch.bind(self)
     self.lines = []
@@ -56,8 +58,9 @@ try {
         })
       return Response.json({ responseStatus: 200, responseData: { translatedText: 'ru-' + text } })
     }
-    await chrome.storage.local.set({ translator: 'mymemory', dualSubtitles: false, panelOpen: false })
+    await chrome.storage.local.set({ translator: 'mymemory' })
   })
+  await playback.set({ dualSubtitles: false, panelOpen: false })
 
   const page = await context.newPage()
   await page.goto(url)
@@ -65,8 +68,7 @@ try {
   const host = page.locator('luma-player')
   const current = host.locator('[data-current]')
   const translation = host.locator('[data-translation]')
-  const dual = (dualSubtitles) =>
-    worker.evaluate((value) => chrome.storage.local.set({ dualSubtitles: value }), dualSubtitles)
+  const dual = (dualSubtitles) => playback.set({ dualSubtitles })
   async function seek(index, gap = false) {
     await video.evaluate(
       (v, position) => {
@@ -148,7 +150,7 @@ try {
   console.log('PASS  an in-flight reply cannot restart lookahead after dual subtitles are disabled')
 
   // Reload to discard the player's recent lines but preserve the worker's cache.
-  await worker.evaluate(() => chrome.storage.local.set({ panelOpen: true }))
+  await playback.set({ panelOpen: true })
   await page.reload()
   await seek(2)
   const scroll = host.locator('.panel-scroll')
@@ -166,7 +168,7 @@ try {
   await scroll.getByText('ru-' + cues[22].text, { exact: true }).waitFor()
   assert.equal(await worker.evaluate((text) => self.lines.filter((s) => s === text).length, cues[22].text), 1)
   await dual(false)
-  await worker.evaluate(() => chrome.storage.local.set({ panelOpen: false }))
+  await playback.set({ panelOpen: false })
   await scroll.waitFor({ state: 'detached' })
   console.log('PASS  cached panel rows appear while scrolling and new requests wait for scrolling to stop')
 

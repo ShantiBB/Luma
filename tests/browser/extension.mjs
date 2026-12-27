@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { playerStorage } from './player-storage.mjs'
 import { waitForPopup } from './wait-for-popup.mjs'
 
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0'
@@ -129,6 +130,7 @@ try {
   console.log('PASS  stored phrase persists across reload and can be removed')
 
   const worker = context.serviceWorkers()[0]
+  const playback = playerStorage(worker, 'kino.watch')
   const popup = await context.newPage()
   await popup.goto(new URL('/popup.html', worker.url()).href)
   await page.bringToFront()
@@ -421,10 +423,7 @@ try {
   await waitForPopup(pause, (select) => select.value === 'now')
   await resume.fill('0')
   await resume.blur()
-  await waitForPopup(worker, async () => {
-    const saved = await chrome.storage.local.get(['pause', 'resumeMs'])
-    return saved.pause === 'now' && saved.resumeMs === 0
-  })
+  await playback.waitFor({ pause: 'now', resumeMs: 0 })
   await panel.locator('[data-panel-close]').click()
   await panel.waitFor({ state: 'hidden' })
   await page.waitForFunction((width) => video.getBoundingClientRect().width === width, originalWidth)
@@ -480,7 +479,7 @@ try {
 
   await page.mouse.move(10, 10)
   await seek(1.2)
-  await worker.evaluate(() => chrome.storage.local.set({ resumeMs: 600 }))
+  await playback.set({ resumeMs: 600 })
   await video.evaluate((v) => v.play())
   await cue.hover()
   await page.waitForFunction(() => video.paused)
@@ -494,7 +493,7 @@ try {
   assert.equal(await video.evaluate((v) => v.currentTime), held)
   await site.click()
   await cue.waitFor()
-  await worker.evaluate(() => chrome.storage.local.set({ pause: 'off' }))
+  await playback.set({ pause: 'off' })
   await video.evaluate((v) => v.play())
   await cue.hover()
   await page.waitForFunction(() => video.currentTime > 3.1)
