@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '../session/session'
-import { labels as t } from '../locales'
+import { useLabels } from '../locales'
 import { Translation } from './Translation'
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 }
 
 export function Player({ session, setCaptions }: Props) {
+  const t = useLabels()
   const { active, error, phrases, saving, language } = useStore(session.store)
   const cue = active[0]
   const saved = !!cue && phrases.some((row) => row.startMs === cue.startMs && row.endMs === cue.endMs)

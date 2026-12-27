@@ -44,7 +44,9 @@ async function checkSavedKey(url) {
   assert.equal(await page.locator('input[type="password"]').count(), 0)
   assert.equal((await page.content()).includes(key), false)
   const reply = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'vault:status' }))
-  assert.deepEqual(reply, { status: { configured: true, google: false, deepl: false, yandex: true } })
+  assert.deepEqual(reply, {
+    status: { configured: true, google: false, deepl: false, yandex: true, microsoft: false },
+  })
   // A masked value alone doesn't prove the worker can still use the key.
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   await worker.evaluate((expected) => {
@@ -67,6 +69,7 @@ try {
   // Keep the unpacked extension path (and therefore the extension ID) stable across versions.
   await cp(resolve('.output/chrome-mv3'), dir, { recursive: true })
   const manifest = JSON.parse(await readFile(manifestFile, 'utf8'))
+  assert.ok(!manifest.host_permissions.includes('https://api.dictionaryapi.dev/*'))
   await launch()
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   const url = new URL('/popup.html', worker.url()).href
@@ -109,6 +112,7 @@ try {
   await control('translator').selectOption('yandex')
   await control('fallback').uncheck()
   await control('google-key').waitFor({ state: 'detached' })
+  await before.evaluate(() => chrome.storage.local.set({ wordTranslator: 'dictionaryDev' }))
   await before.close()
   console.log('PASS  cancelled edits and switching primary and fallback do not transfer drafts')
 
@@ -131,11 +135,25 @@ try {
   )
   const after = await checkSavedKey(url)
   assert.equal(await after.evaluate(() => chrome.runtime.getManifest().version), version)
+  assert.equal(await after.getByTestId('word-translator').inputValue(), 'freedict')
+  assert.equal(
+    await after.evaluate(async () => (await chrome.storage.local.get('wordTranslator')).wordTranslator),
+    'freedict',
+  )
+  await after.evaluate(() => chrome.storage.local.set({ wordTranslator: 'mymemory' }))
   console.log('PASS  extension update keeps the masked key active without unlocking')
 
   await context.close()
   await launch()
   const restarted = await checkSavedKey(url)
+  assert.equal(await restarted.getByTestId('word-translator').inputValue(), 'chrome')
+  assert.equal(
+    await restarted.evaluate(async () => (await chrome.storage.local.get('wordTranslator')).wordTranslator),
+    'chrome',
+  )
+  console.log(
+    'PASS  legacy word sources migrate on extension update and browser startup without changing the phrase translator',
+  )
   await restarted.getByTestId('edit-yandex').click()
   restarted.once('dialog', (dialog) => dialog.accept())
   await restarted.getByTestId('remove-yandex').click()

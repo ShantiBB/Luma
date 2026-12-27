@@ -5,6 +5,7 @@ import { createSession, type Session } from '../session/session'
 import { observeSettings, type Settings } from '../library/settings'
 import { requestPhrases } from '../library/requests'
 import { withLiveContext } from '../library/local-changes'
+import { setUiLanguage } from '../locales'
 import { mountPlayer } from '../ui/mount'
 import { mountControls } from '../ui/controls'
 import { createChromeTranslator } from '../translation/chrome'
@@ -112,6 +113,7 @@ export default defineContentScript({
       deactivate()
     }
     const unsubscribe = observeSettings((next) => {
+      setUiLanguage(next.uiLanguage)
       const active = next.enabled && next['kino.watch']
       if (!settings || active !== (settings.enabled && settings['kino.watch'])) {
         void chrome.runtime.sendMessage({ type: 'luma:site-icon', enabled: active }).catch(() => {})
@@ -170,10 +172,6 @@ export default defineContentScript({
         return true
       } else if (msg?.type === 'luma:status') {
         reply(null)
-      } else if (msg?.type === 'luma:replay') {
-        const cue = state?.phrases.find((c) => c.startMs === msg.startMs && c.endMs === msg.endMs)
-        if (cue) current?.session.replay(cue, 'sidebar')
-        reply(Boolean(cue))
       }
     }
     withLiveContext(() => chrome.runtime.onMessage.addListener(onCommand))

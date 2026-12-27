@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { providerNames, translationLabels as t } from '../../locales'
-import type { Failure, KeyCommand, KeyStatus, Provider } from '../../translation/model'
+import { useProviderNames, useTranslationLabels } from '../../locales'
+import type { Failure, KeyCommand, KeyStatus, KeyProvider } from '../../translation/model'
 
 type Reply = { status: KeyStatus } | { ok: true } | { error: Failure }
-const failures: Partial<Record<Failure, string>> = {
-  'missing-key': t.missing,
-  storage: t.storage,
-  denied: t.denied,
-  rate: t.rate,
-  quota: t.quota,
-  offline: t.offline,
-}
 
 async function send(command: KeyCommand): Promise<Reply> {
   try {
@@ -36,22 +28,32 @@ export function useKeyStatus(revision?: string) {
 }
 
 type Props = {
-  provider: Provider
+  provider: KeyProvider
   saved: boolean
   onChange: (status: KeyStatus) => void
 }
 
 export function ProviderKey({ provider, saved, onChange }: Props) {
+  const t = useTranslationLabels()
+  const providerNames = useProviderNames()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Failure>()
   const [verified, setVerified] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const name = providerNames[provider]
   const masked = saved && !editing
+  const failures: Partial<Record<Failure, string>> = {
+    'missing-key': t.missing,
+    storage: t.storage,
+    denied: t.denied,
+    rate: t.rate,
+    quota: t.quota,
+    offline: t.offline,
+  }
 
   function edit(value: boolean) {
-    setError('')
+    setError(undefined)
     setVerified(false)
     setEditing(value)
   }
@@ -59,11 +61,11 @@ export function ProviderKey({ provider, saved, onChange }: Props) {
   async function run(command: KeyCommand) {
     if (busy) return
     setBusy(true)
-    setError('')
+    setError(undefined)
     setVerified(false)
     const result = await send(command)
     setBusy(false)
-    if ('error' in result) return setError(failures[result.error] ?? t.testFailed)
+    if ('error' in result) return setError(result.error)
     if ('ok' in result) return setVerified(true)
     if (input.current) input.current.value = ''
     setEditing(false)
@@ -73,7 +75,7 @@ export function ProviderKey({ provider, saved, onChange }: Props) {
   function save(event: FormEvent) {
     event.preventDefault()
     const key = input.current?.value.trim()
-    if (!key) return setError(t.missing)
+    if (!key) return setError('missing-key')
     void run({ type: 'vault:save', provider, key })
   }
 
@@ -185,13 +187,14 @@ export function ProviderKey({ provider, saved, onChange }: Props) {
           )}
         </>
       )}
-      {error && <small role="alert">{error}</small>}
+      {error && <small role="alert">{failures[error] ?? t.testFailed}</small>}
       {verified && <small role="status">{t.testSuccess}</small>}
     </div>
   )
 }
 
 export function ClearCache() {
+  const t = useTranslationLabels()
   const [result, setResult] = useState<'busy' | 'done' | 'failed'>()
   return (
     <div className="clear-cache">

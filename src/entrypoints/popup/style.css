@@ -26,20 +26,16 @@ body {
 }
 header,
 main,
-section,
 footer {
   padding: 14px 18px;
 }
 main,
-section,
 footer {
   border-top: 1px solid var(--stroke);
 }
 header,
 h1,
-label,
-.summary,
-.delay {
+label {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -52,35 +48,30 @@ h1 {
   letter-spacing: -0.05em;
 }
 h2 {
-  margin: 14px 0 5px;
+  margin: 12px 0 5px;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 650;
   color: var(--dim);
 }
-h2 span {
-  color: var(--light);
-  margin-left: 4px;
-}
 header label,
 footer,
-p,
-small,
-.delay {
+p {
   color: var(--dim);
   font-size: 13px;
 }
 main {
   background: #1c1c20;
-  padding-block: 7px;
+  padding-block: 12px 14px;
 }
 label {
   min-height: 36px;
   cursor: pointer;
 }
-main > h2:first-child {
-  margin-top: 7px;
+.ui-language {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--stroke);
 }
 input,
 select,
@@ -119,8 +110,8 @@ input:checked::before {
   transform: translateX(15px);
 }
 select,
-.key-field,
-input[type='number'] {
+.azure-region,
+.key-field {
   box-sizing: border-box;
   height: 31px;
   padding-inline: 8px;
@@ -134,8 +125,17 @@ select {
   min-width: 144px;
 }
 select.provider,
+.azure-region,
 .key-field {
   width: 204px;
+}
+.azure-region {
+  cursor: text;
+}
+select.provider::picker(select) {
+  max-height: 290px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 select.provider,
 select.provider::picker(select) {
@@ -156,9 +156,6 @@ select.provider option {
   gap: 6px;
   padding: 0;
   background: transparent;
-}
-select.provider button span {
-  color: inherit;
 }
 select.provider option {
   padding: 7px 8px;
@@ -185,51 +182,24 @@ select.provider .tier {
   color: #b6b6c2;
   font-size: 12px;
 }
-input[type='number'] {
-  width: 78px;
-  cursor: text;
-  text-align: right;
-}
-input:invalid,
 [role='alert'] {
   color: #ff9a9a;
-}
-.summary {
-  padding: 10px 12px;
-  background: #282335;
-  border-radius: 10px;
 }
 hr {
   border: 0;
   border-top: 1px solid var(--stroke);
-  margin: 7px 0;
+  margin: 10px 0;
 }
 small {
   display: block;
+  color: var(--dim);
   font-size: 12px;
 }
-.badge {
-  padding: 3px 8px;
-  border-radius: 6px;
-  color: #d3bfff;
-  background: #413262;
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: uppercase;
+main > small {
+  margin-block: 3px 6px;
 }
 p {
   margin: 5px 0 0;
-}
-ul {
-  list-style: none;
-  padding: 3px;
-  margin: 0 -3px;
-  max-height: 144px;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-li + li {
-  border-top: 1px solid var(--stroke);
 }
 button {
   display: flex;
@@ -242,19 +212,8 @@ button {
   text-align: left;
   overflow-wrap: anywhere;
 }
-button span {
-  color: var(--light);
-  font-size: 13px;
-}
 button:hover {
   background: #27272d;
-}
-li button div {
-  min-width: 0;
-  white-space: pre-line;
-}
-li button small {
-  margin-top: 3px;
 }
 .provider-key {
   margin: 3px 0 7px;
@@ -333,7 +292,14 @@ li button small {
 [role='status'] {
   color: #b6e2c6;
 }
-.clear-cache,
+.clear-cache {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.clear-cache small {
+  margin-top: 5px;
+}
 .test-key {
   margin-block: 7px;
 }

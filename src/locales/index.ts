@@ -1,7 +1,11 @@
-import type { TranslationProvider } from '../translation/model'
+import { create } from 'zustand'
+import type { Settings } from '../library/settings'
+import type { WordSource } from '../translation/model'
 
 const ru = {
   extension: 'Расширение',
+  interfaceLanguage: 'Язык интерфейса',
+  browserLanguage: 'Как в браузере',
   enableSite: 'Включить Luma на kino.watch',
   disableSite: 'Выключить Luma на kino.watch',
   previousPhrase: 'Предыдущая фраза',
@@ -18,9 +22,6 @@ const ru = {
   enable: 'Включите «Расширение» вверху этого окна.',
   enableInPlayer:
     'Чтобы включить Luma, нажмите её значок в правой части панели плеера kino.watch, перед списком эпизодов или настройками.',
-  loaded: 'По загруженной части',
-  cues: 'Реплики',
-  favorites: 'Избранное в этом видео',
   empty: 'Нажмите звезду рядом с репликой, чтобы сохранить её здесь.',
   replay: 'Воспроизвести',
   error: 'Не удалось сохранить настройку.',
@@ -33,6 +34,8 @@ const ru = {
 
 const en: typeof ru = {
   extension: 'Extension',
+  interfaceLanguage: 'Interface language',
+  browserLanguage: 'Browser default',
   enableSite: 'Enable Luma on kino.watch',
   disableSite: 'Disable Luma on kino.watch',
   previousPhrase: 'Previous phrase',
@@ -49,9 +52,6 @@ const en: typeof ru = {
   enable: 'Turn on the Extension switch at the top of this window.',
   enableInPlayer:
     'To enable Luma, click its icon on the right of the kino.watch toolbar, just before the episode list or settings.',
-  loaded: 'Based on the loaded portion',
-  cues: 'Subtitle lines',
-  favorites: 'Favorites in this video',
   empty: 'Click the star next to a subtitle line to save it here.',
   replay: 'Play',
   error: 'Could not save your setting.',
@@ -62,23 +62,50 @@ const en: typeof ru = {
   playbackFailed: 'Could not resume playback',
 }
 
-export const language = chrome.i18n.getUILanguage().startsWith('ru') ? 'ru' : 'en'
-export const labels = language === 'ru' ? ru : en
-export const providerNames: Record<TranslationProvider, string> = {
+// The popup and each content script have their own store. All React roots on
+// the same page (including the native player's buttons) share one UI locale.
+const browserLanguage = () => (chrome.i18n.getUILanguage().toLowerCase().startsWith('ru') ? 'ru' : 'en')
+export const useUiLanguage = create<'ru' | 'en'>(browserLanguage)
+
+export function setUiLanguage(value: Settings['uiLanguage']) {
+  const resolved = value === 'ru' || value === 'en' ? value : browserLanguage()
+  useUiLanguage.setState(resolved, true)
+  return resolved
+}
+
+export const getLabels = () => (useUiLanguage.getState() === 'ru' ? ru : en)
+export const useLabels = () => (useUiLanguage() === 'ru' ? ru : en)
+
+const providersEn: Record<WordSource, string> = {
+  inherit: 'Default',
+  freedict: 'FreeDict',
+  openRussian: 'OpenRussian',
+  microsoft: 'Microsoft Dictionary',
+  freeDictionary: 'FreeDictionaryAPI',
   chrome: 'Chrome Translator',
   mymemory: 'MyMemory',
   deepl: 'DeepL',
   google: 'Google Translate',
-  yandex: language === 'ru' ? 'Яндекс Переводчик' : 'Yandex Translate',
+  yandex: 'Yandex Translate',
 }
+const providersRu = { ...providersEn, inherit: 'По умолчанию', yandex: 'Яндекс Переводчик' }
+export const useProviderNames = () => (useUiLanguage() === 'ru' ? providersRu : providersEn)
 
 const translationRu = {
   title: 'Перевод',
-  chromeHint:
-    'Chrome переводит на устройстве. При первом запуске нажмите на слово в субтитрах, чтобы загрузить языковой пакет.',
+  chromeHint: 'Chrome переводит на устройстве. При первом переводе он может загрузить языковой пакет.',
   myMemoryHint:
-    'MyMemory получает текст слов, субтитров и фраз из очереди избранного. До 5 000 символов в сутки.',
+    'MyMemory переводит только фразы, до 5 000 символов в сутки. Для слов вместо него используется Chrome Translator.',
   translator: 'Переводчик',
+  words: 'Для слов',
+  region: 'Регион Azure',
+  azureHint:
+    'Нужен ключ Azure Translator. Для глобального ресурса оставьте регион пустым. Возможна оплата.',
+  offlineHint: 'Офлайн-словарь в составе Luma.',
+  defaultWordsHint: 'OpenRussian → FreeDict → основной переводчик → Chrome Translator.',
+  missHint: 'Если слова нет, Luma попробует основной переводчик, затем Chrome Translator.',
+  freeHint:
+    'Словарь получает только слово. Показывает переводы на русский или английские толкования для русских слов.',
   fallback: 'При ошибке перейти на резервный',
   fallbackTranslator: 'Резервный',
   dual: 'Двойные субтитры',
@@ -113,11 +140,18 @@ const translationRu = {
 
 const translationEn: typeof translationRu = {
   title: 'Translation',
-  chromeHint:
-    'Chrome translates on your device. Click a word in the player to download a language pack if needed.',
+  chromeHint: 'Chrome translates on your device and may download a language pack on first use.',
   myMemoryHint:
-    'MyMemory receives words, subtitle lines and untranslated favorites. The daily limit is 5,000 characters.',
+    'MyMemory translates up to 5,000 characters of subtitle lines per day. Chrome Translator takes its place for words.',
   translator: 'Translator',
+  words: 'Words',
+  region: 'Azure region',
+  azureHint:
+    'Requires an Azure Translator key. Leave the region blank for global resources. Charges may apply.',
+  offlineHint: 'Offline dictionary included in Luma.',
+  defaultWordsHint: 'OpenRussian → FreeDict → primary translator → Chrome Translator.',
+  missHint: 'If no entry is found, Luma tries the primary translator, then Chrome Translator.',
+  freeHint: 'Only the word is sent. Shows Russian translations or English meanings for Russian words.',
   fallback: 'Use fallback on error',
   fallbackTranslator: 'Fallback',
   dual: 'Dual subtitles',
@@ -150,4 +184,8 @@ const translationEn: typeof translationRu = {
   storage: 'Could not access storage. Please try again.',
 }
 
+export const useTranslationLabels = () => (useUiLanguage() === 'ru' ? translationRu : translationEn)
+
+export const language = browserLanguage()
+export const providerNames = language === 'ru' ? providersRu : providersEn
 export const translationLabels = language === 'ru' ? translationRu : translationEn

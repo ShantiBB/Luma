@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useStore } from 'zustand'
-import { labels as t } from '../locales'
+import { useLabels } from '../locales'
 import type { PlayerControls, PlatformAdapter } from '../platforms/adapter'
 import type { Session } from '../session/session'
 import css from './controls.css?inline'
@@ -24,6 +24,7 @@ const styles = new CSSStyleSheet()
 styles.replaceSync(css)
 
 function SiteButton({ enabled, toggle }: { enabled: boolean; toggle: Toggle }) {
+  const t = useLabels()
   const [failed, setFailed] = useState(false)
   const label = enabled ? t.disableSite : t.enableSite
   return (
@@ -55,6 +56,7 @@ function SiteButton({ enabled, toggle }: { enabled: boolean; toggle: Toggle }) {
 }
 
 function PhraseButton({ session, direction }: { session: Session; direction: 'previous' | 'next' }) {
+  const t = useLabels()
   const previous = direction === 'previous'
   const loaded = useStore(session.store, (state) => state.rows.length > 0)
   const available = useStore(session.store, (state) => (previous ? state.canPrevious : state.canNext))

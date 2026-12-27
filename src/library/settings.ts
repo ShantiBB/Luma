@@ -3,6 +3,7 @@ import { contextInvalidated, observeLocalChanges } from './local-changes'
 
 export const defaults = {
   enabled: true,
+  uiLanguage: 'auto' as 'auto' | 'ru' | 'en',
   'kino.watch': true,
   pause: 'end' as 'now' | 'off' | 'end',
   pauseAfterReplay: true,

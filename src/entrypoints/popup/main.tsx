@@ -1,149 +1,48 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fallbackFor, translationSettings, observeSettings, type Settings } from '../../library/settings'
-import { labels as t, language, providerNames, translationLabels as tr } from '../../locales'
-import { translators, needsKey, type TranslationProvider } from '../../translation/model'
+import { setUiLanguage, useLabels, useProviderNames, useTranslationLabels } from '../../locales'
+import {
+  translators,
+  wordSelection,
+  needsKey,
+  wordSources,
+  type WordSource,
+  type TranslationProvider,
+} from '../../translation/model'
 import { LumaLogo } from '../../ui/LumaLogo'
 import { ClearCache, ProviderKey, useKeyStatus } from './ProviderKey'
 import './style.css'
 
-type Phrase = { startMs: number; endMs: number; text: string; translation: string | null }
-type Status = { language: string; count: number; phrases: Phrase[] }
-
-async function readStatus() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  if (tab?.id === undefined) return null
-  const status: Status | null = await chrome.tabs.sendMessage(tab.id, { type: 'luma:status' })
-  return status?.language ? { ...status, tabId: tab.id } : null
-}
-
-function Video() {
-  const [video, setVideo] = useState<Awaited<ReturnType<typeof readStatus>>>(null)
-  useEffect(() => {
-    let active = true
-    // Other sites and tabs opened before the extension was installed have no listener.
-    const refresh = () =>
-      void readStatus()
-        .catch(() => null)
-        .then((result) => {
-          if (active) setVideo(result)
-        })
-    refresh()
-    const changed = (keys: Record<string, chrome.storage.StorageChange>) => {
-      if (keys.phrasesRevision) refresh()
-    }
-    chrome.storage.local.onChanged.addListener(changed)
-    return () => {
-      active = false
-      chrome.storage.local.onChanged.removeListener(changed)
-    }
-  }, [])
-
-  if (!video) return <footer>{t.choose}</footer>
-
-  const replay = async ({ startMs, endMs }: Phrase) => {
-    try {
-      const played = await chrome.tabs.sendMessage(video.tabId, { type: 'luma:replay', startMs, endMs })
-      if (played === false) setVideo(null)
-      else window.close()
-    } catch {
-      setVideo(null)
-    }
-  }
-
-  return (
-    <section>
-      <div className="summary">
-        <div>
-          <strong>
-            {t.cues} · {video.count.toLocaleString(language)}
-          </strong>
-          <small>{t.loaded}</small>
-        </div>
-        <span className="badge">{video.language}</span>
-      </div>
-      <h2>
-        {t.favorites} <span>{video.phrases.length}</span>
-      </h2>
-      {video.phrases.length ? (
-        <ul>
-          {video.phrases.map((phrase) => (
-            <li key={phrase.startMs + '-' + phrase.endMs}>
-              <button data-testid="replay" onClick={() => replay(phrase)}>
-                <span role="img" aria-label={t.replay}>
-                  ▶
-                </span>
-                <div>
-                  {phrase.text}
-                  {phrase.translation && <small>{phrase.translation}</small>}
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>{t.empty}</p>
-      )}
-    </section>
-  )
-}
-
-type DelayProps = {
-  id: string
-  label: string
-  value: number
-  save: (value: number) => void
-}
-
-function Delay({ id, label, value, save }: DelayProps) {
-  const [draft, setDraft] = useState<string>()
-  return (
-    <label>
-      {label}
-      <span className="delay">
-        <input
-          data-testid={id}
-          type="number"
-          min="0"
-          max="5000"
-          value={draft ?? value}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            if (e.target.value) save(Math.max(0, Math.min(5000, Math.round(e.target.valueAsNumber))))
-          }}
-          onBlur={() => setDraft(undefined)}
-        />
-        {t.ms}
-      </span>
-    </label>
-  )
-}
-
-function TranslatorSelect({
+function TranslatorSelect<T extends WordSource>({
   value,
   except,
+  words,
   onChange,
 }: {
-  value: TranslationProvider
+  value: T
+  words?: boolean
   except?: TranslationProvider
-  onChange: (value: TranslationProvider) => void
+  onChange: (value: T) => void
 }) {
-  const tier = (provider: TranslationProvider) => (needsKey(provider) ? 'api' : 'free')
+  const tr = useTranslationLabels()
+  const providerNames = useProviderNames()
+  const tier = (provider: WordSource) => (provider === 'inherit' ? '' : needsKey(provider) ? 'api' : 'free')
   return (
     <>
       <label>
-        {except ? tr.fallbackTranslator : tr.translator}
+        {words ? tr.words : except ? tr.fallbackTranslator : tr.translator}
         <select
           className="provider"
-          data-testid={except ? 'fallback-translator' : 'translator'}
+          data-testid={words ? 'word-translator' : except ? 'fallback-translator' : 'translator'}
           value={value}
-          onChange={(e) => onChange(e.target.value as TranslationProvider)}
+          onChange={(e) => onChange(e.target.value as T)}
         >
           <button type="button">
             <span>{providerNames[value]}</span>
             <span className="tier">{tier(value)}</span>
           </button>
-          {translators
+          {(words ? wordSources : translators)
             .filter((p) => p !== except)
             .map((p) => (
               <option value={p} key={p} data-tier={tier(p)}>
@@ -152,18 +51,31 @@ function TranslatorSelect({
             ))}
         </select>
       </label>
+      {value === 'inherit' && <small>{tr.defaultWordsHint}</small>}
       {value === 'chrome' && <small>{tr.chromeHint}</small>}
       {value === 'mymemory' && <small>{tr.myMemoryHint}</small>}
+      {value === 'freeDictionary' && <small>{tr.freeHint}</small>}
+      {(value === 'freedict' || value === 'openRussian') && <small>{tr.offlineHint}</small>}
+      {value === 'microsoft' && <small>{tr.azureHint}</small>}
+      {words && value !== 'inherit' && !translators.some((t) => t === value) && (
+        <small>{tr.missHint}</small>
+      )}
     </>
   )
 }
 
 function Popup() {
+  const t = useLabels()
+  const tr = useTranslationLabels()
   const [choosing, setChoosing] = useState(false)
   const [settings, setSettings] = useState<Settings>()
   const { status, setStatus } = useKeyStatus(settings?.translationRevision)
   const [error, setError] = useState(false)
   useEffect(() => observeSettings(setSettings), [])
+  const uiLanguage = settings?.uiLanguage
+  useLayoutEffect(() => {
+    if (uiLanguage) document.documentElement.lang = setUiLanguage(uiLanguage)
+  }, [uiLanguage])
 
   function save(patch: Partial<Settings>) {
     setError(false)
@@ -178,6 +90,7 @@ function Popup() {
   const selection = translationSettings(settings, choosing || status?.configured !== false)
   const { translator, autoFallback } = selection
   const fallback = fallbackFor(selection)
+  const word = wordSelection(settings.wordTranslator)
   function changeSelection(patch: Partial<Settings>) {
     setChoosing(true)
     save({ translator, autoFallback, fallbackTranslator: fallback, myMemoryFallback: false, ...patch })
@@ -200,33 +113,21 @@ function Popup() {
         </label>
       </header>
       <main>
-        <h2>{t.playback}</h2>
-        <label>
-          {t.pause}
+        <label className="ui-language">
+          {t.interfaceLanguage}
           <select
-            data-testid="pause"
-            value={settings.pause}
-            onChange={(e) => save({ pause: e.target.value as Settings['pause'] })}
+            data-testid="ui-language"
+            value={settings.uiLanguage}
+            onChange={(e) => save({ uiLanguage: e.target.value as Settings['uiLanguage'] })}
           >
-            <option value="off">{t.off}</option>
-            <option value="now">{t.now}</option>
-            <option value="end">{t.end}</option>
+            <option value="auto">{t.browserLanguage}</option>
+            <option value="ru" lang="ru">
+              Русский
+            </option>
+            <option value="en" lang="en">
+              English
+            </option>
           </select>
-        </label>
-        <Delay
-          id="resume"
-          label={t.resume}
-          value={settings.resumeMs}
-          save={(resumeMs) => save({ resumeMs })}
-        />
-        <label>
-          {t.afterReplay}
-          <input
-            data-testid="after-replay"
-            type="checkbox"
-            checked={settings.pauseAfterReplay}
-            onChange={(e) => save({ pauseAfterReplay: e.target.checked })}
-          />
         </label>
         <h2>{tr.title}</h2>
         <TranslatorSelect
@@ -278,43 +179,53 @@ function Popup() {
           />
         )}
         <hr />
-        <label>
-          {tr.dual}
-          <input
-            type="checkbox"
-            data-testid="dual"
-            checked={settings.dualSubtitles}
-            onChange={(e) => save({ dualSubtitles: e.target.checked })}
-          />
-        </label>
-        <label>
-          {tr.quick}
-          <input
-            type="checkbox"
-            data-testid="quick"
-            checked={settings.quickTranslate}
-            onChange={(e) => save({ quickTranslate: e.target.checked })}
-          />
-        </label>
-        {settings.quickTranslate && (
-          <Delay
-            id="hover-delay"
-            label={tr.delay}
-            value={settings.hoverDelayMs}
-            save={(hoverDelayMs) => save({ hoverDelayMs })}
-          />
+        <TranslatorSelect
+          words
+          value={word}
+          onChange={(wordTranslator) =>
+            save({
+              wordTranslator,
+              ...(selection !== settings && {
+                translator,
+                autoFallback,
+                fallbackTranslator: fallback,
+                myMemoryFallback: false,
+              }),
+            })
+          }
+        />
+        {status && needsKey(word) && word !== translator && (!autoFallback || word !== fallback) && (
+          <ProviderKey key={'word-' + word} provider={word} saved={status[word]} onChange={setStatus} />
+        )}
+        {word === 'microsoft' && (
+          <label>
+            {tr.region}
+            <input
+              className="azure-region"
+              data-testid="azure-region"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="global"
+              maxLength={50}
+              defaultValue={settings.microsoftRegion}
+              onChange={(event) =>
+                save({ microsoftRegion: event.currentTarget.value.trim().toLowerCase() })
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+          </label>
         )}
         {error && <p role="alert">{t.error}</p>}
         <ClearCache />
       </main>
-      {settings.enabled && settings['kino.watch'] ? (
-        <Video />
-      ) : (
+      {(!settings.enabled || !settings['kino.watch']) && (
         <footer>{settings.enabled ? t.enableInPlayer : t.enable}</footer>
       )}
     </>
   )
 }
 
-document.documentElement.lang = language
 createRoot(document.getElementById('root')!).render(<Popup />)
