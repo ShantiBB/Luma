@@ -1,0 +1,22 @@
+These adapted dictionary indexes are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+FreeDict + WikDict, English-Russian and Russian-English, edition 2026.12.07
+Copyright (C) 2002-2026 Wiktionary contributors, 2014-2026 Karl Bartel (WikDict).
+https://freedict.org/downloads/ | https://www.wikdict.com/
+Based on Wiktionary via DBnary. See the page history of each headword at
+https://en.wiktionary.org/ or https://ru.wiktionary.org/ for authors.
+https://download.freedict.org/dictionaries/eng-rus/2026.12.07/freedict-eng-rus-2026.12.07.src.tar.xz
+https://download.freedict.org/dictionaries/rus-eng/2026.12.07/freedict-rus-eng-2026.12.07.src.tar.xz
+
+OpenRussian.org and its contributors, CSV export of 2020-09-09
+https://en.openrussian.org/dictionary-data
+https://github.com/Badestrand/russian-dictionary/tree/50e210c480
+Sources include Wiktionary, Dicipedia and Starling. No recordings or examples included.
+
+Luma adaptations include removal of malformed glosses and stress marks,
+deduplication, corrections to pronoun and verb entries, ranking by source
+order and cross-dictionary agreement, common English verb and noun forms,
+optional Russian ё spelling, and a limit of six meanings. OpenRussian has
+Russian inflection and reverse English indexes. The build
+script is tools/build-dictionaries.mjs in the Luma source repository.
