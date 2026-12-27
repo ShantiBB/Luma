@@ -1,0 +1,101 @@
+import type { RawCue } from '../../subtitles/timeline'
+
+export type KinoSnapshot = { trackId: string; language: string; rows: RawCue[] }
+
+type Track = EventTarget & { language: string; mode?: string; cues?: ArrayLike<RawCue> | null }
+type TrackList = EventTarget & { selected?: Track | null }
+
+function unchanged(rows: RawCue[], cues: ArrayLike<RawCue>) {
+  return (
+    rows.length === cues.length &&
+    rows.every((row, i) => {
+      const cue = cues[i]
+      return cue && row.startTime === cue.startTime && row.endTime === cue.endTime && row.text === cue.text
+    })
+  )
+}
+
+export function observeKinoTrack(
+  player: HTMLElement,
+  emit: (snapshot: KinoSnapshot | null) => void,
+): () => void {
+  const media = player as HTMLElement & { textTracks?: TrackList }
+  const ids = new WeakMap<Track, string>()
+  let nextId = 0
+  let list: TrackList | undefined
+  let track: Track | null = null
+  let previous: KinoSnapshot | null | undefined
+  let unwatchList: (() => void) | undefined
+  let unwatchTrack: (() => void) | undefined
+
+  function watch(target: EventTarget | null | undefined, events: string[]) {
+    if (!target?.addEventListener) return
+    for (const type of events) target.addEventListener(type, schedule)
+    return () => {
+      for (const type of events) target.removeEventListener(type, schedule)
+    }
+  }
+
+  function refresh() {
+    const currentList = media.textTracks
+    if (list !== currentList) {
+      unwatchList?.()
+      list = currentList
+      unwatchList = watch(list, ['mode-change', 'change', 'add', 'remove'])
+    }
+    const selected = list?.selected ?? null
+    if (track !== selected) {
+      unwatchTrack?.()
+      track = selected
+      unwatchTrack = watch(track, ['cue-change', 'add-cue', 'remove-cue', 'load', 'mode-change'])
+    }
+    if (!track || track.mode === 'disabled') {
+      if (previous !== null) {
+        previous = null
+        emit(null)
+      }
+      return
+    }
+    let trackId = ids.get(track)
+    if (!trackId) {
+      trackId = 'track-' + ++nextId
+      ids.set(track, trackId)
+    }
+    const cues = track.cues ?? []
+    if (
+      previous?.trackId === trackId &&
+      previous.language === track.language &&
+      unchanged(previous.rows, cues)
+    )
+      return
+    const rows = Array.from(cues, ({ startTime, endTime, text }) => ({
+      startTime,
+      endTime,
+      text,
+    }))
+    previous = { trackId, language: track.language, rows }
+    emit(previous)
+  }
+  let pending = false
+  let stopped = false
+  // A segment can add many cues synchronously.
+  function schedule() {
+    if (pending || stopped) return
+    pending = true
+    queueMicrotask(() => {
+      pending = false
+      if (!stopped) refresh()
+    })
+  }
+  const unwatchPlayer = watch(player, ['text-track-change', 'text-tracks-change'])
+  refresh()
+  // The custom element can upgrade later or replace its list without an event.
+  const timer = setInterval(refresh, 2000)
+  return () => {
+    stopped = true
+    clearInterval(timer)
+    unwatchPlayer?.()
+    unwatchList?.()
+    unwatchTrack?.()
+  }
+}
