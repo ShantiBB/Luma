@@ -1,0 +1,75 @@
+.vault {
+  margin-block: 8px 6px;
+}
+.vault > button {
+  align-items: center;
+  background: #30273f;
+  padding: 9px 11px;
+  font-weight: 600;
+}
+.vault > button:hover {
+  background: #392e4e;
+}
+.vault > button span {
+  margin-left: auto;
+  font-size: 12px;
+}
+.vault > button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.vault p {
+  font-size: 12px;
+}
+.vault [role='status'] {
+  color: #b6e2c6;
+}
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 10px 0 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+fieldset label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 13px;
+}
+input[type='password'] {
+  cursor: text;
+  width: 100%;
+  min-width: 0;
+}
+input[type='password']::placeholder {
+  color: #b5b5c5;
+}
+.warning {
+  color: #f0c489;
+}
+fieldset button {
+  justify-content: center;
+  padding: 7px;
+  background: #29292e;
+  font-size: 13px;
+}
+fieldset button:hover {
+  background: #37373e;
+}
+fieldset .primary {
+  background: #7442d8;
+  color: white;
+  font-weight: 600;
+}
+fieldset .primary:hover {
+  background: #8151e5;
+}
+fieldset .danger {
+  background: transparent;
+  color: #ffadad;
+}
+fieldset :disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
