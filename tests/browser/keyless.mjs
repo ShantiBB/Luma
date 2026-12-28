@@ -46,6 +46,19 @@ function installTranslator(availability) {
   Object.defineProperty(globalThis, 'Translator', { configurable: true, value: Translator })
 }
 
+function installSpeech() {
+  const trace = (globalThis.speechTrace = [])
+  // Keep the native utterance and its events, but allow fixture voices in the Web IDL setter.
+  Object.defineProperty(SpeechSynthesisUtterance.prototype, 'voice', { writable: true })
+  speechSynthesis.getVoices = () => [
+    { lang: 'ru-RU', localService: false },
+    { lang: 'en-US', localService: true },
+    { lang: 'ru-RU', localService: true },
+  ]
+  speechSynthesis.speak = ({ text, voice }) => trace.push([text, voice.lang, voice.localService])
+  speechSynthesis.cancel = () => trace.push('stop')
+}
+
 const profile = await mkdtemp(resolve('.output/keyless-'))
 let context
 try {
@@ -234,7 +247,29 @@ try {
   console.log('PASS  local Chrome translates a word, a multiline cue and the saved favorite without keys')
 
   await openPlayer('available')
+  await isolated(`(${installSpeech})()`)
   await readFirstCue()
+  assert.deepEqual(await isolated('speechTrace'), [])
+  const speakLine = line.locator('[data-speak="translation"]')
+  await speakLine.click()
+  await speakLine.click()
+  assert.deepEqual(await isolated('speechTrace.splice(0)'), [
+    ['chrome-fixture-First\nline.', 'ru-RU', true],
+    'stop',
+  ])
+  await word.click()
+  await dictionary.locator('[data-speak="word"]').click()
+  await dictionary.locator('[data-speak="translation"]').click()
+  await page.keyboard.press('Escape')
+  await dictionary.waitFor({ state: 'detached' })
+  assert.deepEqual(await isolated('speechTrace'), [
+    ['First', 'en-US', true],
+    'stop',
+    ['chrome-fixture-First', 'ru-RU', true],
+    'stop',
+  ])
+  assert.equal(await page.locator('#player video').evaluate((video) => video.paused), true)
+  console.log('PASS  local speech reads only on click, stops on repeat, switch or close and respects pause')
   assert.deepEqual(await isolated('keylessTrace.translations'), [])
   assert.deepEqual(await requests(), expectedRequests)
   console.log('PASS  cached local translations survive navigation without another model or network call')

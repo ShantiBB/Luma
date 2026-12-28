@@ -50,8 +50,9 @@ export default defineContentScript({
 
     function stop() {
       if (!current) return
-      current.lifetime.abort()
+      // Discard any owned pause before unmounting a speaking button.
       current.session.dispose()
+      current.lifetime.abort()
       current = undefined
     }
 

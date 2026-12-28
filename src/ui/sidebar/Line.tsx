@@ -8,6 +8,7 @@ import { useLabels } from '../../locales'
 import { direction } from '../../translation/model'
 import { lemma, splitWords } from '../../vocabulary/words'
 import { useLookup, type PanelLookup, type Selection } from '../Translation'
+import { Speak } from '../Speak'
 import { Icon } from './Icon'
 import { usePanelText } from './labels'
 
@@ -113,6 +114,7 @@ function LineTranslation({ cue, exampleFor }: { cue: Cue; exampleFor?: string })
   return (
     <div ref={ref} className="panel-translation" aria-busy={!result} data-line-translation={text}>
       {text ?? (result ? p.noTranslation : '•••')}
+      {text && <Speak session={session} language={language} text={text} />}
     </div>
   )
 }
@@ -196,7 +198,10 @@ export const Line = memo(function Line({
           )
         })}
         {translation ? (
-          <div className="panel-translation">{translation}</div>
+          <div className="panel-translation">
+            {translation}
+            <Speak session={session} language={language ?? panel.language} text={translation} />
+          </div>
         ) : translation === null && !direction(language ?? panel.language) ? (
           <div className="panel-translation">{p.noTranslation}</div>
         ) : translation === null ? (

@@ -1,10 +1,11 @@
 import type { Settings } from '../library/settings'
+import type { SpeechError } from '../playback/speech'
 import type { Input, Result, Source } from '../translation/model'
 
 type Code =
   | 'quotaBackup' | 'backup' | 'restored' | 'invalidKey' | 'translationFailed' | 'offline'
   | 'subtitlesFailed' | 'playbackFailed' | 'unavailable' | 'copied' | 'failed'
-  | 'saveFailed' | 'space'
+  | 'saveFailed' | 'space' | SpeechError
 export type Notice = { code: Code; provider?: Source; critical: boolean }
 
 export function createNotifications(settings: Settings, publish: (items: Notice[]) => void) {

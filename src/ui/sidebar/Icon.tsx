@@ -1,4 +1,6 @@
 const paths = {
+  speaker: 'M3 9h4l5-4v14l-5-4H3ZM16 9a4 4 0 0 1 0 6M19 5.5a9 9 0 0 1 0 13',
+  stop: 'M6 6h12v12H6z',
   panel:
     'M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM14 4v16M17.5 9h1M17.5 12h1M17.5 15h1',
   close: 'M6 6l12 12M6 18 18 6',

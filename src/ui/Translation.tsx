@@ -9,6 +9,7 @@ import type { Session } from '../session/session'
 import type { WordStatus } from '../library/marks'
 import type { Cue } from '../subtitles/timeline'
 import { useMarkedWords, WordMarks } from './WordMarks'
+import { Speak } from './Speak'
 
 const ru = {
   close: 'Закрыть',
@@ -128,19 +129,29 @@ function WebLinks({ text, language }: { text: string; language: string }) {
 function Meanings({
   result,
   compact = false,
-  word = false,
+  session,
+  language,
   exclude,
 }: {
   result: Extract<Result, { text: string }>
   compact?: boolean
-  word?: boolean
+  session: Session
+  language: string
   exclude?: string
 }) {
   const copy = useCopy()
   const providerNames = useProviderNames()
   const { entry, provider } = result
   const clean = (text: string) => text.replace(/\u0301/gu, '')
-  if (!entry && !compact) return <>{word ? clean(result.text) : result.text}</>
+  function meaning(value: string) {
+    return (
+      <>
+        {value}
+        <Speak session={session} language={language} text={value} />
+      </>
+    )
+  }
+  if (!entry && !compact) return meaning(clean(result.text))
   const values = [...new Set((entry?.meanings ?? [result.text]).map(clean))].filter(
     (value) => value.toLowerCase() !== clean(exclude ?? '').toLowerCase(),
   )
@@ -158,7 +169,7 @@ function Meanings({
     <>
       <ol className="luma-senses">
         {values.map((value) => (
-          <li key={value}>{value}</li>
+          <li key={value}>{meaning(value)}</li>
         ))}
       </ol>
       <small className="luma-credit">
@@ -185,11 +196,13 @@ function Meanings({
 }
 
 function MoreMeanings({
+  session,
   word,
   language,
   settings,
   exclude,
 }: {
+  session: Session
   word: string
   language: string
   settings: Settings
@@ -214,16 +227,18 @@ function MoreMeanings({
   return 'error' in result ? (
     <small>{copy[result.error]}</small>
   ) : (
-    <Meanings result={result} exclude={exclude} />
+    <Meanings session={session} language={language} result={result} exclude={exclude} />
   )
 }
 
 function Reply({
+  session,
   result,
   text,
   language,
   word,
 }: {
+  session: Session
   word?: boolean
   result?: Result
   text: string
@@ -231,7 +246,15 @@ function Reply({
 }) {
   const copy = useCopy()
   if (!result) return <small className="luma-loading">{copy.loading}</small>
-  if ('text' in result) return word ? <Meanings result={result} word /> : <span>{result.text}</span>
+  if ('text' in result) {
+    if (word) return <Meanings session={session} language={language} result={result} />
+    return (
+      <span>
+        {result.text}
+        <Speak session={session} language={language} text={result.text} />
+      </span>
+    )
+  }
   if (result.error === 'preparing' || result.error === 'activation')
     return <small className="luma-loading">{copy[result.error]}</small>
   return (
@@ -419,7 +442,7 @@ export function Translation({
       )}
       {visible && (
         <div data-translation="" aria-live="polite">
-          <Reply result={line} text={text} language={language} />
+          <Reply session={session} result={line} text={text} language={language} />
         </div>
       )}
       {item && (
@@ -476,12 +499,16 @@ export function WordBubble({
     <Bubble item={item} close={close}>
       {item.expanded ? (
         <>
-          <strong>{item.word}</strong>
+          <strong>
+            {item.word}
+            <Speak session={session} language={language} text={item.word} word />
+          </strong>
           {wordInfo && <small data-word-info="">{wordInfo}</small>}
           <div className="luma-meaning">
-            <Reply word result={result} text={item.word} language={language} />
+            <Reply word session={session} result={result} text={item.word} language={language} />
             {result && 'text' in result && !result.entry && (
               <MoreMeanings
+                session={session}
                 key={item.word}
                 word={item.word}
                 language={language}
@@ -519,7 +546,7 @@ export function WordBubble({
           {result && 'text' in result && !result.entry && <small>{providerNames[result.provider]}</small>}
         </>
       ) : result && 'text' in result ? (
-        <Meanings result={result} compact />
+        <Meanings session={session} language={language} result={result} compact />
       ) : (
         <span className="luma-loading">{result ? copy[result.error] : copy.loading}</span>
       )}

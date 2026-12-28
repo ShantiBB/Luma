@@ -23,6 +23,9 @@ function setup(seek = true) {
     pause() {
       this.paused = true
     },
+    async play() {
+      this.paused = false
+    },
   })
   let update!: (snapshot: TrackSnapshot | null) => void
   const adapter: PlatformAdapter = {
@@ -49,6 +52,98 @@ function setup(seek = true) {
   })
   return { video, session, update }
 }
+
+function speakingPlayer() {
+  const synth = Object.assign(new EventTarget(), {
+    getVoices: () => [{ lang: 'ru-RU', localService: true }],
+    speak: vi.fn<(utterance: SpeechSynthesisUtterance) => void>(),
+    cancel: vi.fn(),
+  })
+  vi.stubGlobal('speechSynthesis', synth)
+  vi.stubGlobal('SpeechSynthesisUtterance', class {})
+  const player = setup()
+  const speak = () => {
+    player.session.speech.toggle('line', 'Первая', 'ru')
+    return synth.speak.mock.lastCall![0]
+  }
+  return { ...player, synth, speak }
+}
+
+it('resumes only a video paused for speech, even on a synthesis error', () => {
+  const { session, video, speak } = speakingPlayer()
+  const first = speak()
+  expect(video.paused).toBe(true)
+  expect(session.store.getState().speaking).toBe('line')
+  first.onerror!({} as SpeechSynthesisErrorEvent)
+  expect(video.paused).toBe(false)
+  expect(session.store.getState()).toMatchObject({ speaking: null, notices: [{ code: 'speechFailed' }] })
+  video.pause()
+  speak().onend!({} as SpeechSynthesisEvent)
+  vi.advanceTimersByTime(600)
+  expect(video.paused).toBe(true)
+  session.dispose()
+})
+
+it('holds the pinned subtitle until speech ends and honors the hover resume delay', () => {
+  const { session, video, speak } = speakingPlayer()
+  session.hover(session.store.getState().active[0]!)
+  video.currentTime = 2.01
+  video.dispatchEvent(new Event('timeupdate'))
+  const line = speak()
+  session.hover(null)
+  vi.advanceTimersByTime(500)
+  expect(video.paused).toBe(true)
+  expect(session.store.getState().active[0]?.text).toBe('First')
+  line.onend!({} as SpeechSynthesisEvent)
+  vi.advanceTimersByTime(299)
+  expect(video.paused).toBe(true)
+  vi.advanceTimersByTime(1)
+  expect(video.paused).toBe(false)
+  session.dispose()
+})
+
+it('respects immediate hover when the pointer enters a cue during sidebar speech', () => {
+  const { session, video, speak } = speakingPlayer()
+  session.configure({ ...defaults, pause: 'now' })
+  const line = speak()
+  session.hover(session.store.getState().active[0]!)
+  line.onend!({} as SpeechSynthesisEvent)
+  vi.advanceTimersByTime(600)
+  expect(video.paused).toBe(true)
+  session.hover(null)
+  vi.advanceTimersByTime(300)
+  expect(video.paused).toBe(false)
+  session.dispose()
+})
+
+it('keeps the end-of-line pause armed when hovering during sidebar speech', () => {
+  const { session, video, speak } = speakingPlayer()
+  const line = speak()
+  session.hover(session.store.getState().active[0]!)
+  line.onend!({} as SpeechSynthesisEvent)
+  expect(video.paused).toBe(false)
+  video.currentTime = 2.01
+  video.dispatchEvent(new Event('timeupdate'))
+  expect(video.paused).toBe(true)
+  expect(session.store.getState().active[0]?.text).toBe('First')
+  session.dispose()
+})
+
+it('stops speech on a seek, track change or disposal without starting the next video', () => {
+  const { session, video, update, synth, speak } = speakingPlayer()
+  speak()
+  session.stepPhrase('next')
+  expect(session.store.getState().speaking).toBeNull()
+  speak()
+  update({ trackId: 'ru', language: 'rus', rows: [] })
+  expect(session.store.getState().speaking).toBeNull()
+  const last = speak()
+  session.dispose()
+  last.onend!({} as SpeechSynthesisEvent)
+  vi.advanceTimersByTime(600)
+  expect(synth.cancel).toHaveBeenCalledTimes(3)
+  expect(video.paused).toBe(true)
+})
 
 it('keeps native captions hidden around cue boundaries without extending the displayed text', async () => {
   const { session, video, update } = setup()

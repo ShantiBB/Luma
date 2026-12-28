@@ -10,6 +10,9 @@ const ru = {
   translationFailed: 'Перевод недоступен. Попробуйте позже или выберите другой сервис.',
   offline: 'Нет связи с переводчиком. Доступны только сохранённые переводы.',
   subtitlesFailed: 'Не удалось загрузить часть субтитров.',
+  noRussianVoice: 'Установите русский голос в настройках синтеза речи вашей системы.',
+  noEnglishVoice: 'Установите английский голос в настройках синтеза речи вашей системы.',
+  speechFailed: 'Не удалось воспроизвести речь. Проверьте голос в настройках системы.',
   saveFailed: 'Не удалось сохранить изменения в избранном.',
   space: 'В локальном хранилище не хватает места. Освободите место в настройках Luma.',
 }
@@ -21,6 +24,9 @@ const en: typeof ru = {
   translationFailed: 'Translation unavailable. Try again later or choose another service.',
   offline: 'No connection to the translator. Only cached translations are available.',
   subtitlesFailed: 'Some subtitles could not be loaded.',
+  noRussianVoice: 'Install a Russian voice in your system’s speech settings.',
+  noEnglishVoice: 'Install an English voice in your system’s speech settings.',
+  speechFailed: 'Could not play speech. Check your system’s voice settings.',
   saveFailed: 'Could not save your changes to favorites.',
   space: 'Local storage is full. Free up space in Luma settings.',
 }

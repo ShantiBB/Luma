@@ -25,6 +25,7 @@ type View = {
   rows: readonly Cue[]
   complete: boolean
   language: string
+  speaking: string | null
   notices: Notice[]
   phrases: SavedPhrase[]
   wordMarksRevision: number
@@ -55,6 +56,7 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
     rows: [],
     complete: false,
     language: '',
+    speaking: null,
     notices: [],
     phrases: [],
     wordMarksRevision: 0,
@@ -128,6 +130,11 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
         renderTime()
       },
       () => notifications.show('playbackFailed'),
+      (speaking, error) => {
+        if (ended) return
+        store.setState({ speaking })
+        if (error) notifications.show(error)
+      },
     )
     instance.configure(settings)
     return instance
@@ -224,6 +231,9 @@ export function createSession(adapter: PlatformAdapter, target: PlayerTarget, se
   return {
     store,
     target,
+    get speech() {
+      return playback.speech
+    },
     layoutRoot: target.layoutRoot ?? target.player,
     positionMs,
     lines: createLineBuffer(lookup),

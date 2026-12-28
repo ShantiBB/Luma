@@ -1,4 +1,5 @@
 import type { Cue } from '../subtitles/timeline'
+import { createSpeech, type SpeechChange } from './speech'
 
 interface PlaybackOptions {
   pause: 'off' | 'now' | 'end'
@@ -10,9 +11,10 @@ export function createPlayback(
   video: HTMLVideoElement,
   onPin: (cue: Cue | null) => void,
   onError: (err: unknown) => void,
+  onSpeech?: SpeechChange,
 ) {
   let options: PlaybackOptions = { pause: 'end', resumeMs: 300, pauseAfterReplay: true }
-  let ownedPause: 'hover' | 'replay' | null = null
+  let ownedPause: 'hover' | 'replay' | 'speech' | null = null
   let inside: Cue | null = null
   let dictionaryOpen = false
   let resumeTimer: ReturnType<typeof setTimeout> | undefined
@@ -21,6 +23,19 @@ export function createPlayback(
   let pendingPauses = 0
   let starting = false
   let generation = 0
+  const speech = createSpeech((id, error) => {
+    if (id !== null) {
+      clearTimeout(resumeTimer)
+      if (!video.paused) pause('speech')
+    } else if (ownedPause === 'speech') {
+      ownedPause = null
+      void play()
+      checkEnd()
+    } else if (ownedPause === 'hover') {
+      updateResume()
+    }
+    onSpeech?.(id, error)
+  })
 
   function reset() {
     generation++
@@ -29,6 +44,7 @@ export function createPlayback(
     target = null
     ownedPause = null
     starting = false
+    speech.stop()
     onPin(null)
   }
 
@@ -45,7 +61,7 @@ export function createPlayback(
     }
   }
 
-  function pause(reason: 'hover' | 'replay') {
+  function pause(reason: NonNullable<typeof ownedPause>) {
     // pause() changes paused immediately, but the event arrives in a later task.
     generation++
     pendingPauses++
@@ -61,12 +77,13 @@ export function createPlayback(
 
   function onPlay() {
     starting = false
-    if (!video.paused && ownedPause) reset()
+    if (!video.paused && (ownedPause || speech.active)) reset()
   }
 
   function onSeek() {
     const position = Math.round(video.currentTime * 1000)
     if (
+      speech.active ||
       !target ||
       target.cue.endMs === null ||
       position < target.cue.startMs ||
@@ -119,10 +136,11 @@ export function createPlayback(
     if (signal.aborted || inside === cue) return
     inside = cue
     if (target && target.source !== 'hover') return
-    if (inside && options.pause === 'now' && !video.paused) {
-      pause('hover')
+    if (inside && options.pause === 'now') {
+      if (ownedPause === 'speech') ownedPause = 'hover'
+      else if (!video.paused) pause('hover')
     }
-    if (cue && options.pause === 'end' && !video.paused) {
+    if (cue && options.pause === 'end' && (!video.paused || ownedPause === 'speech')) {
       target = { cue, source: 'hover' }
       checkEnd()
     }
@@ -134,7 +152,7 @@ export function createPlayback(
     if (inside || dictionaryOpen || (target && target.source !== 'hover')) return
     clearTimeout(endTimer)
     target = null
-    if (ownedPause === 'hover') {
+    if (ownedPause === 'hover' && !speech.active) {
       resumeTimer = setTimeout(() => {
         ownedPause = null
         onPin(null)
@@ -144,9 +162,13 @@ export function createPlayback(
   }
 
   return {
+    speech,
     configure(next: PlaybackOptions) {
       if (signal.aborted) return
-      if (next.pause !== 'end' && target?.source === 'hover') reset()
+      if (next.pause !== 'end' && target?.source === 'hover') {
+        clearTimeout(endTimer)
+        target = null
+      }
       options = next
     },
     dictionary(open: boolean) {

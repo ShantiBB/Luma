@@ -176,6 +176,66 @@ body {
   height: var(--luma-icon-size);
   filter: drop-shadow(0 1px 2px #0009);
 }
+button[data-speak] {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--light);
+  cursor: pointer;
+}
+button[data-speak]:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--hover);
+}
+.panel-translation [data-speak] {
+  width: 21px;
+  height: 1.25em;
+  opacity: 0;
+}
+.panel-translation [data-speak] svg {
+  width: 16px;
+  height: 16px;
+}
+/* Keep the original and the translation centered. Both audio controls
+   share the left gutter, each beside the text it plays. */
+.luma-row:has([data-speak]) [data-replay] {
+  top: calc(0.625em + var(--luma-pad-y) + var(--luma-gap) / 2);
+}
+.luma-row:first-child:has([data-speak]) [data-replay] {
+  top: calc(0.625em + 2 * var(--luma-pad-y));
+}
+[data-translation] button[data-speak] {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--luma-size);
+  width: var(--luma-action);
+  height: min(100%, var(--luma-action));
+  margin: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+[data-translation] [data-speak] svg {
+  width: var(--luma-replay-size);
+  height: var(--luma-replay-size);
+  filter: drop-shadow(0 1px 2px #0009);
+}
+[data-translation] [data-speak]:is(:hover, :focus-visible, [aria-pressed='true']) {
+  color: white;
+}
+:is(.luma-row, .panel-line):is(:hover, :has(:focus-visible)) [data-speak],
+button[data-speak][aria-pressed='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
 .luma-word {
   appearance: none;
   border: none;
